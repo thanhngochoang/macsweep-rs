@@ -1,0 +1,8 @@
+/target/
+node_modules/
+/ui/dist/
+.DS_Store
+
+# Local only
+/.claude/
+/old-egui-ui.tar.gz
