@@ -26,3 +26,7 @@ npm --prefix ui install
 cargo run                                        # development
 ui/node_modules/.bin/tauri build --bundles app   # target/release/bundle/macos/MacSweep AI.app
 ```
+
+## License
+
+[MIT](LICENSE)
