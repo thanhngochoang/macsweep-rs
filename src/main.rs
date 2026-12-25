@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+use macsweep::ai::Explanation;
 use macsweep::config::{AiBackend, AppConfig, DeleteMode, ThemeMode};
 use macsweep::controller::{AdhocResult, BlockedEntry, Controller, LensFolder, LensProgress};
 use macsweep::deep_os::{open_full_disk_access_settings, OsMaintenanceTask};
@@ -140,6 +141,11 @@ fn lens_progress(app: App) -> Option<LensProgress> {
     app.lens_progress()
 }
 
+#[tauri::command]
+async fn lens_explain(app: App<'_>, names: Vec<String>) -> Result<Explanation, String> {
+    app.explain_in_lens(&names).await
+}
+
 #[tauri::command(async)]
 fn lens_open(app: App, names: Vec<String>) -> Option<LensFolder> {
     app.open_lens_folder(&names)
@@ -264,6 +270,7 @@ fn main() {
             lens_cancel,
             lens_progress,
             lens_open,
+            lens_explain,
             lens_check_delete,
             lens_delete,
             reveal,

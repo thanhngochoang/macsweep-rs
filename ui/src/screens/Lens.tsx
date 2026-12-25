@@ -1,14 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronRight, File, Folder, FolderOpen, FolderSearch, RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronRight, File, Folder, FolderOpen, FolderSearch, RefreshCw, Settings, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { call } from "../api";
-import { Button, Empty, Header, Segmented, Spinner } from "../components";
+import { Button, Empty, Header, IconButton, Segmented, Spinner } from "../components";
 import { bytes, count, dateTime } from "../format";
 import {
   copiedPaths, lensColumns, lensKey, moveLens, openPath, pick, shownNames, sortEntries, sum, trimSelection, type LensFolders,
 } from "../logic";
-import { get, run, set, toast, useStore, useT } from "../store";
-import type { DeleteMode, LensFolder, LensProgress } from "../types";
+import { get, run, set, toast, useStore, useT, type LensQuestion } from "../store";
+import type { DeleteMode, Explanation, LensFolder, LensProgress } from "../types";
 
 export function LensScreen() {
   const t = useT();
@@ -19,7 +19,7 @@ export function LensScreen() {
   const sort = useStore((s) => s.lensSort);
   return (
     <>
-      <Header title={t("Soi thư mục", "Folder Lens")}
+      <Header title={t("Thư mục", "Folder Lens")}
         sub={measuredAt
           ? t(`Đo lúc ${dateTime(measuredAt)}`, `Measured ${dateTime(measuredAt)}`)
           : t("Dung lượng của mọi thư mục và file trên ổ cứng", "The size of every folder and file on the disk")}>
@@ -89,12 +89,54 @@ function Progress() {
   );
 }
 
+async function askAi(names: string[]) {
+  const question: LensQuestion = { names, busy: get().config.ai.backend !== "OnDeviceMl" };
+  set({ lensQuestion: question });
+  if (!question.busy) return;
+  const result = await call<Explanation>("lens_explain", { names }).then((answer) => ({ answer }), (e) => ({ error: String(e) }));
+  // The user may have closed it or asked about something else meanwhile.
+  if (get().lensQuestion === question) set({ lensQuestion: { names, busy: false, ...result } });
+}
+
+function Answer({ question: { names, busy, answer, error } }: { question: LensQuestion }) {
+  const t = useT();
+  const canExplain = useStore((s) => s.config.ai.backend !== "OnDeviceMl");
+  return (
+    <section className="answer" aria-label={t("Hỏi AI", "Ask AI")}>
+      <div className="row">
+        <Sparkles size={16} aria-hidden />
+        <b className="grow path">{names[names.length - 1]}</b>
+        <IconButton icon={X} label={t("Đóng", "Close")} onClick={() => set({ lensQuestion: null })} />
+      </div>
+      <div aria-live="polite">
+        {busy && <p className="row"><Spinner />{t("Đang hỏi AI", "Asking the AI")}</p>}
+        {answer && <>
+          <p className="prewrap">{answer.text}</p>
+          <small>{t(`${answer.engine} đoán từ đường dẫn và tên bên trong, có thể sai.`, `${answer.engine} guessed this from the path and the names inside. It can be wrong.`)}</small>
+        </>}
+        {error && <p className="danger-text">{error}</p>}
+        {!busy && !answer && !error && !canExplain && <p>{t(
+          "Mô hình trên máy chỉ chấm điểm rác, không giải thích được. Chọn Claude CLI, AGY CLI hoặc Local API để hỏi. Khi hỏi, đường dẫn và tên các mục bên trong được gửi cho công cụ bạn chọn.",
+          "The on-device model only rates junk and cannot explain. Choose Claude CLI, AGY CLI or a local API to ask. The path and the names inside are sent to the one you choose.")}</p>}
+      </div>
+      {!busy && !answer && (
+        <div className="actions">
+          {canExplain && <Button icon={Sparkles} onClick={() => askAi(names)}>{error ? t("Hỏi lại", "Ask again") : t("Hỏi", "Ask")}</Button>}
+          {(!canExplain || error) && <Button icon={Settings} onClick={() => set({ screen: "settings", settingsTab: "ai" })}>{t("Chọn công cụ AI", "Choose an AI")}</Button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 interface MenuAt { x: number; y: number }
+type MenuItem = [label: string, keys: string, act: () => void];
 
 function Browser() {
   const t = useT();
   const sel = useStore((s) => s.lens);
   const sort = useStore((s) => s.lensSort);
+  const question = useStore((s) => s.lensQuestion);
   const version = useStore((s) => s.status.lens_version);
   const [folders, setFolders] = useState<LensFolders>({});
   const [menu, setMenu] = useState<MenuAt | null>(null);
@@ -133,6 +175,10 @@ function Browser() {
     run("reveal", { path: `/${path.join("/")}` });
   };
 
+  const ask = () => {
+    setMenu(null);
+    askAi(path);
+  };
   const copyPath = () => {
     setMenu(null);
     strip.current?.focus({ preventScroll: true });
@@ -187,8 +233,11 @@ function Browser() {
         </nav>
         <b>{bytes(size)}</b>
         <Button icon={FolderOpen} onClick={reveal}>{t("Hiện trong Finder", "Show in Finder")}</Button>
+        <Button icon={Sparkles} disabled={picked.length !== 1} onClick={ask}
+          title={t("Hỏi AI mục này dùng để làm gì", "Ask the AI what this is for")}>{t("Hỏi AI", "Ask AI")}</Button>
         <Button icon={Trash2} disabled={!entries.length} onClick={() => askDelete("MoveToTrash")}>{t("Xóa", "Delete")}</Button>
       </div>
+      {question && <Answer question={question} />}
       <div className="columns" ref={strip} tabIndex={0} onKeyDown={onKeyDown}
         aria-label={t("Thư mục, dùng phím mũi tên để di chuyển", "Folders, use the arrow keys to move")}>
         {columns.map((names, i) => {
@@ -203,6 +252,7 @@ function Browser() {
       {menu && <Menu at={menu} onClose={() => { setMenu(null); strip.current?.focus({ preventScroll: true }); }} items={[
         [t("Hiện trong Finder", "Show in Finder"), "", reveal],
         [t("Sao chép đường dẫn", "Copy path"), "⌥⌘C", copyPath],
+        ...(picked.length === 1 ? [[t("Hỏi AI đây là gì", "Ask AI what this is"), "", ask] as MenuItem] : []),
         [t("Đưa vào Thùng rác", "Move to Trash"), "⌫", () => askDelete("MoveToTrash")],
         [t("Xóa vĩnh viễn", "Delete permanently"), "⇧⌫", () => askDelete("PermanentDelete")],
       ]} />}
@@ -210,7 +260,7 @@ function Browser() {
   );
 }
 
-function Menu({ at, items, onClose }: { at: MenuAt; items: [string, string, () => void][]; onClose: () => void }) {
+function Menu({ at, items, onClose }: { at: MenuAt; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: at.x, top: at.y });
   useLayoutEffect(() => {

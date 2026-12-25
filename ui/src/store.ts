@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { backend, call } from "./api";
 import type { T } from "./format";
 import type { AppSort, Choices, Filter, ItemSort, LensSelection, LensSort } from "./logic";
-import type { Analysis, Config, DeleteMode, InstalledApp, LensEntry, ScanItem, Snapshot } from "./types";
+import type { Analysis, Config, DeleteMode, Explanation, InstalledApp, LensEntry, ScanItem, Snapshot } from "./types";
 
 export type Screen = "clean" | "lens" | "apps" | "ai" | "maintenance" | "history" | "settings";
 export type SettingsTab = "general" | "ai" | "targets" | "safety";
@@ -12,6 +12,9 @@ export type Dialog =
   | { kind: "uninstall"; app: InstalledApp }
   | { kind: "browsed"; folder: string[]; entries: LensEntry[]; mode: DeleteMode };
 export interface Toast { id: number; message: string; is_error: boolean }
+
+/** What the user asked the AI about in Folder Lens. */
+export interface LensQuestion { names: string[]; busy: boolean; answer?: Explanation; error?: string }
 
 /** View state lives here too, so every screen is as the user left it when they come back. */
 export interface AppState extends Snapshot {
@@ -32,6 +35,7 @@ export interface AppState extends Snapshot {
   relatedChoices: Choices;
   lens: LensSelection;
   lensSort: LensSort;
+  lensQuestion: LensQuestion | null;
 }
 
 const view = {
@@ -51,6 +55,7 @@ const view = {
   relatedChoices: {},
   lens: { path: [], picked: [], anchor: "" },
   lensSort: "size",
+  lensQuestion: null,
 } satisfies Partial<AppState>;
 
 let state: AppState | null = null;

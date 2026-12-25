@@ -109,6 +109,10 @@ const commands: Record<string, (args: never) => unknown> = {
     const f = folder(names);
     return { ...f, entries: f.entries.filter((e) => !deleted.has(e.name)) };
   },
+  lens_explain: ({ names }: { names: string[] }) => ({
+    text: `${names[names.length - 1]} chứa dữ liệu tạm do công cụ lập trình tạo ra. Xóa đi thì công cụ sẽ tải lại ở lần chạy sau, nên lần đó chậm hơn.`,
+    engine: "Claude CLI (haiku)",
+  }),
   lens_check_delete: ({ names }: { names: string[] }) => names.filter((n) => n === "Library").map((name) => ({ name, reason: "macOS hoặc tài khoản của bạn cần mục này" })),
   lens_delete: ({ names }: { names: string[] }) => { names.forEach((n) => deleted.add(n)); status({ lens_version: state.status.lens_version + 1 }); },
   clean: ({ ids }: { ids: string[] }) => emit("queue", {

@@ -110,7 +110,7 @@ fn check_single_path_forbidden(path: &Path) -> bool {
         return true;
     }
 
-    // 2. Critical user personal folders & credential stores
+    // 2. Critical user personal folders, credential stores and key files
     if let Some(home) = dirs::home_dir() {
         let protected_home_exact = [
             home.clone(),
@@ -130,45 +130,50 @@ fn check_single_path_forbidden(path: &Path) -> bool {
         if protected_home_exact.iter().any(|p| path == p) {
             return true;
         }
-
-        let protected_home_subtrees = [
-            home.join(".ssh"),
-            home.join(".gnupg"),
-            home.join(".aws"),
-            home.join(".kube"),
-            home.join("Library/Keychains"),
-            home.join("Library/Mail"),
-            home.join("Library/Messages"),
-            home.join("Library/Photos"),
-        ];
-        if protected_home_subtrees
-            .iter()
-            .any(|p| path == p || path.starts_with(p))
-        {
-            return true;
-        }
+    }
+    if check_single_path_private(path) {
+        return true;
     }
 
-    // 3. Sensitive key/certificate filenames anywhere
-    if let Some(fname) = path.file_name().and_then(|f| f.to_str()) {
-        let fl = fname.to_lowercase();
-        let sensitive_exts = [".keystore", ".jks", ".pem", ".p12", ".pfx", ".key", ".kdbx"];
-        if sensitive_exts.iter().any(|ext| fl.ends_with(ext))
-            || matches!(
-                fl.as_str(),
-                "id_rsa" | "id_ed25519" | "adbkey" | "adbkey.pub" | "known_hosts" | "authorized_keys"
-            )
-        {
-            return true;
-        }
-    }
-
-    // 4. Reject relative path traversal
+    // 3. Reject relative path traversal
     if lower.contains("/../") || lower.ends_with("/..") {
         return true;
     }
 
     false
+}
+
+/// Credentials and personal messages: not even the names inside may leave this Mac.
+pub fn is_private_path(path: &Path) -> bool {
+    check_single_path_private(path) || fs::canonicalize(path).is_ok_and(|p| check_single_path_private(&p))
+}
+
+fn check_single_path_private(path: &Path) -> bool {
+    if let Some(home) = dirs::home_dir() {
+        let private = [
+            ".ssh",
+            ".gnupg",
+            ".aws",
+            ".kube",
+            "Library/Keychains",
+            "Library/Mail",
+            "Library/Messages",
+            "Library/Photos",
+        ];
+        if private.iter().any(|p| path.starts_with(home.join(p))) {
+            return true;
+        }
+    }
+
+    // Sensitive key/certificate filenames anywhere
+    let Some(name) = path.file_name().and_then(|f| f.to_str()) else { return false };
+    let name = name.to_lowercase();
+    let sensitive_exts = [".keystore", ".jks", ".pem", ".p12", ".pfx", ".key", ".kdbx"];
+    sensitive_exts.iter().any(|ext| name.ends_with(ext))
+        || matches!(
+            name.as_str(),
+            "id_rsa" | "id_ed25519" | "adbkey" | "adbkey.pub" | "known_hosts" | "authorized_keys"
+        )
 }
 
 /// Why something picked in Folder Lens may not be deleted, if so. There the user can point at any

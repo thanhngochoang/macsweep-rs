@@ -24,7 +24,7 @@ export function CleanScreen() {
     get().config.confirm_before_delete ? set({ dialog: { kind: "clean", items: selected } }) : cleanItems(selected);
   return (
     <>
-      <Header title={t("Dọn dẹp", "Clean up")}
+      <Header title={t("Nặng & cũ", "Large & Old")}
         sub={report && t(`${report.items.length} mục, quét lúc ${clock(report)}`, `${report.items.length} items, scanned at ${clock(report)}`)}>
         <Button icon={RefreshCw} busy={scanning} disabled={!queueIdle} onClick={() => run("start_scan")}>
           {scanning ? t("Đang quét", "Scanning") : t("Quét lại", "Rescan")}

@@ -269,6 +269,9 @@ dd { text-align: right; overflow-wrap: anywhere; }
 .menu button:last-child { color: var(--danger); }
 .menu kbd { font: inherit; color: var(--muted); }
 .no-chevron { width: 13px; flex: none; }
+.answer { display: grid; gap: 8px; padding: 12px 24px 14px; background: var(--card); border-bottom: 1px solid var(--line); max-height: 40%; overflow-y: auto; }
+.answer p { max-width: 75ch; }
+.answer small { display: block; margin-top: 6px; color: var(--muted); }
 .lens-progress { margin: 0 24px 14px; padding: 12px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 .lens-progress .meter i { transition: width 0.4s ease-out; }
 

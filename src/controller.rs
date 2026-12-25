@@ -14,9 +14,11 @@ use serde_json::{json, Value};
 use tokio::runtime::Handle;
 
 use crate::ai::ondevice_ml::MlFeedbackStore;
-use crate::ai::{analyze_item, inspect_adhoc_path, test_api_connection, test_cli_binary, AiAnalysis};
+use crate::ai::{
+    analyze_item, explain_item, inspect_adhoc_path, test_api_connection, test_cli_binary, AiAnalysis, AskedItem, Explanation,
+};
 use crate::clean_queue::{BrowsedEntry, CleanQueue, CleanTask};
-use crate::cleaner::{browse_block_reason, append_history, load_history, CleanItemResult, CleanRunRecord};
+use crate::cleaner::{browse_block_reason, is_private_path, append_history, load_history, CleanItemResult, CleanRunRecord};
 use crate::clutter::{self, find_clutter};
 use crate::config::{expand_tilde, AiBackend, AppConfig, DeleteMode, Language};
 use crate::deep_os::{
@@ -803,6 +805,49 @@ impl Controller {
         }
     }
 
+    /// Asks the chosen AI what a measured file or folder is for. Private and excluded paths are
+    /// refused, and left out of the names inside.
+    pub async fn explain_in_lens(self: &Arc<Self>, names: &[String]) -> Result<Explanation, String> {
+        let cfg = self.lock().config.clone();
+        let (this, names, for_lookup) = (self.clone(), names.to_vec(), cfg.clone());
+        let item = tokio::task::spawn_blocking(move || this.asked_item(&names, &for_lookup))
+            .await
+            .map_err(|e| e.to_string())??;
+        explain_item(&item, &cfg).await.map_err(|e| format!("{e:#}"))
+    }
+
+    fn asked_item(&self, names: &[String], cfg: &AppConfig) -> Result<AskedItem, String> {
+        let vi = cfg.language == Language::Vietnamese;
+        let hidden = |path: &Path| {
+            let excluded = cfg.excluded_paths.iter().filter(|p| !p.trim().is_empty());
+            is_private_path(path) || excluded.map(|p| expand_tilde(p)).any(|p| path.starts_with(p))
+        };
+        let gone = || String::from(if vi { "Không còn mục này. Hãy cập nhật lại." } else { "This item is gone. Update the sizes." });
+        let (name, parent) = names.split_last().ok_or_else(gone)?;
+        let entry = self.browsed(parent, std::slice::from_ref(name)).pop().ok_or_else(gone)?;
+        if hidden(&entry.path) {
+            return Err(if vi {
+                "Mục này là dữ liệu riêng tư hoặc nằm trong danh sách loại trừ của bạn, nên app không gửi cho AI."
+            } else {
+                "This item is private or on your exclusion list, so the app does not send it to the AI."
+            }
+            .into());
+        }
+        let folder = self.open_lens_folder(names);
+        Ok(AskedItem {
+            is_folder: folder.is_some(),
+            size_bytes: entry.size_bytes,
+            file_count: folder.as_ref().map_or(1, |f| f.file_count),
+            children: folder
+                .into_iter()
+                .flat_map(|f| f.entries)
+                .filter(|e| !hidden(&entry.path.join(&e.name)))
+                .map(|e| (e.name, e.size_bytes))
+                .collect(),
+            path: entry.path,
+        })
+    }
+
     // ---- Opening things outside the app ----
 
     /// The System Settings page for an item macOS manages itself.
@@ -1042,5 +1087,36 @@ mod tests {
         let a = c.open_lens_folder(&folder).unwrap();
         assert_eq!((a.entries.len(), a.file_count), (2, 2));
         assert_eq!(c.lock().status.lens_version, 1);
+    }
+
+    #[test]
+    fn asking_never_sends_private_or_excluded_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("a/hidden")).unwrap();
+        std::fs::create_dir_all(root.join("a/tool")).unwrap();
+        std::fs::write(root.join("a/id_rsa"), "secret").unwrap();
+        // Prints what it was asked, in place of a real AI.
+        let cli = root.join("fake-claude");
+        std::fs::write(&cli, "#!/bin/sh\nfor last; do :; done\necho \"$last\"\n").unwrap();
+        std::fs::set_permissions(&cli, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let mut state = State::default();
+        state.config.ai.claude_cli_path = cli.to_string_lossy().into_owned();
+        state.config.excluded_paths = vec![root.join("a/hidden").to_string_lossy().into_owned()];
+        let (rt, c, _) = controller(state);
+        c.lock().lens = Some(Arc::new(scan_disk_usage(&root, &ScanProgress::default()).unwrap()));
+        let ask = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+            rt.block_on(c.explain_in_lens(&names))
+        };
+
+        assert!(ask(&["a", "tool"]).is_err(), "the on-device model cannot explain");
+        c.lock().config.ai.backend = AiBackend::ClaudeCodeCli;
+        assert!(ask(&["a", "tool"]).unwrap().text.contains("a/tool"));
+        for refused in [&["a", "hidden"][..], &["a", "id_rsa"], &["a", "gone"], &["..", "etc"], &[]] {
+            assert!(ask(refused).is_err(), "{refused:?}");
+        }
+        let parent = ask(&["a"]).unwrap().text;
+        assert!(parent.contains("tool") && !parent.contains("hidden") && !parent.contains("id_rsa"), "{parent}");
     }
 }

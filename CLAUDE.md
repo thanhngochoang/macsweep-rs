@@ -70,7 +70,7 @@ A built-in target lives in two places in `src/scanner.rs`: metadata in `BUILTIN_
 
 ### Folder Lens (whole-disk usage)
 
-`disk_usage.rs` (view in `ui/src/screens/Lens.tsx`, "Soi thư mục" in Vietnamese) is a Finder-style column browser that shows the size of every folder and file. It is for browsing, not a ranking of heavy folders. It is independent of the scan → classify flow. It starts only on user request, since it reads the whole disk and may trigger macOS permission prompts.
+`disk_usage.rs` (view in `ui/src/screens/Lens.tsx`, "Thư mục" in Vietnamese) is a Finder-style column browser that shows the size of every folder and file. It is for browsing, not a ranking of heavy folders. It is independent of the scan → classify flow. It starts only on user request, since it reads the whole disk and may trigger macOS permission prompts.
 
 - It walks `/System/Volumes/Data`, not `/`: firmlinks expose the same folders under both, so scanning `/` counts them twice. `find` maps paths back to `/Users/...`.
 - Folders are listed with `getattrlistbulk` (module `bulk`), which returns names and sizes in batches. Per-file `lstat` calls or extra calls per folder make the scan much slower.
@@ -92,11 +92,13 @@ Deleting from it (`Controller::delete_in_lens`):
 - `cleaner::browse_block_reason` decides what is allowed. It is stricter than `is_forbidden_path`, because the user can point at anything: outside the home folder only listed locations are deletable.
 - It goes through the queue as `CleanTask::DeleteBrowsed`. After each success `DiskUsageReport::remove` corrects the sizes and `lens_version` goes up, which makes the UI reload the open columns without a new measurement.
 
+Asking the AI what something is (`Controller::explain_in_lens` → `ai::explain_item`): needs one of the optional backends, since the on-device model only rates junk. It sends the path and the names inside, never file contents, and only when the user asks. `cleaner::is_private_path` and the user's exclusions are refused, and left out of the names inside.
+
 ### AI classifier
 
 `ai/ondevice_ml.rs` is a hand-weighted logistic model: 14 features with INT8 weights, plus a per-item bias learned from Mark Junk / Always Keep. The `FEATURES` table and the `x` array in `classify_on_device` are matched by position, so change them together.
 
-It always runs first as the baseline. The optional backends (local OpenAI-compatible HTTP API, `claude` CLI, `agy` CLI) get that baseline in their prompt, must reply in the `VERDICT/CONFIDENCE/REASON/ACTION/END` line format, and fall back to the baseline on any error. Forbidden or excluded paths never reach them. CLI backends are deliberately invoked read-only (`--tools ""`, `--mode plan`).
+It always runs first as the baseline. The optional backends (local OpenAI-compatible HTTP API, `claude` CLI, `agy` CLI) get that baseline in their prompt, must reply in the `VERDICT/CONFIDENCE/REASON/ACTION/END` line format, and fall back to the baseline on any error. Forbidden or excluded paths are never sent for classification. CLI backends are deliberately invoked read-only (`--tools ""`, `--mode plan`).
 
 ### UI
 

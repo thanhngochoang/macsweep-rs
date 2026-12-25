@@ -62,8 +62,8 @@ function Sidebar() {
   return (
     <nav className="sidebar" aria-label={t("Màn hình", "Screens")}>
       <div className="drag" data-tauri-drag-region />
-      {link("clean", LayoutDashboard, t("Dọn dẹp", "Clean up"))}
-      {link("lens", FolderSearch, t("Soi thư mục", "Folder Lens"))}
+      {link("clean", LayoutDashboard, t("Nặng & cũ", "Large & Old"))}
+      {link("lens", FolderSearch, t("Thư mục", "Folder Lens"))}
       {link("apps", PackageX, t("Gỡ ứng dụng", "Uninstaller"))}
       <hr />
       {link("ai", Sparkles, t("Phân loại AI", "AI classifier"))}

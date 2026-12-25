@@ -163,4 +163,5 @@ export interface LensFolder {
 }
 export interface BlockedEntry { name: string; reason: string }
 export interface LensProgress { read_bytes: number; used_bytes: number; fraction: number }
+export interface Explanation { text: string; engine: string }
 export interface AdhocResult { path: string; size_bytes: number; analysis: Analysis }
