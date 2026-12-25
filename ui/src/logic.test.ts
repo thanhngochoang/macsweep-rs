@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { age, bytes, type T } from "./format";
-import { canClean, isSelected, lensColumns, moveLens, openPath, pick, selectSafe, trimSelection, visibleItems, type LensFolders } from "./logic";
+import { canClean, copiedPaths, isSelected, lensColumns, moveLens, openPath, pick, selectSafe, trimSelection, visibleItems, type LensFolders } from "./logic";
 import type { LensFolder, ScanItem } from "./types";
 
 const item = (id: string, over: Partial<ScanItem> = {}): ScanItem => ({
@@ -51,6 +51,12 @@ it("filters, searches and sorts items", () => {
 });
 
 describe("Folder Lens", () => {
+  it("copies full paths, one per line", () => {
+    expect(copiedPaths(["Users", "me"], ["Ảnh cũ", "a.txt"])).toBe("/Users/me/Ảnh cũ\n/Users/me/a.txt");
+    expect(copiedPaths([], ["Users"])).toBe("/Users");
+    expect(copiedPaths([], [])).toBe("/");
+  });
+
   const folder = (...entries: [string, "folder" | "file"][]): LensFolder => ({
     path: "/", size_bytes: 0, file_count: 0, unreadable: false, not_measured_bytes: 0,
     entries: entries.map(([name, kind], i) => ({ name, kind, size_bytes: 100 - i })),

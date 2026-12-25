@@ -1,8 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashSet;
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use macsweep::config::{AiBackend, AppConfig, DeleteMode, ThemeMode};
@@ -164,6 +165,24 @@ fn reveal(path: PathBuf) {
     let _ = Command::new("open").arg("-R").arg(path).spawn();
 }
 
+#[tauri::command(async)]
+fn copy_text(text: String) -> Result<(), String> {
+    let copy = || -> std::io::Result<bool> {
+        let mut child = Command::new("pbcopy")
+            // Apps started from Finder have no locale, and pbcopy would garble accented names.
+            .env("LC_ALL", "en_US.UTF-8")
+            .stdin(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().expect("stdin is piped").write_all(text.as_bytes())?;
+        Ok(child.wait()?.success())
+    };
+    match copy() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("pbcopy failed".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[tauri::command]
 fn open_access_settings() {
     open_full_disk_access_settings();
@@ -248,6 +267,7 @@ fn main() {
             lens_check_delete,
             lens_delete,
             reveal,
+            copy_text,
             open_access_settings,
             open_item_settings,
             pick_folder,

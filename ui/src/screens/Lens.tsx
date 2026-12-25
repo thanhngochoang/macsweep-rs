@@ -5,9 +5,9 @@ import { call } from "../api";
 import { Button, Empty, Header, Segmented, Spinner } from "../components";
 import { bytes, count, dateTime } from "../format";
 import {
-  lensColumns, lensKey, moveLens, openPath, pick, shownNames, sortEntries, sum, trimSelection, type LensFolders,
+  copiedPaths, lensColumns, lensKey, moveLens, openPath, pick, shownNames, sortEntries, sum, trimSelection, type LensFolders,
 } from "../logic";
-import { get, run, set, useStore, useT } from "../store";
+import { get, run, set, toast, useStore, useT } from "../store";
 import type { DeleteMode, LensFolder, LensProgress } from "../types";
 
 export function LensScreen() {
@@ -133,9 +133,21 @@ function Browser() {
     run("reveal", { path: `/${path.join("/")}` });
   };
 
+  const copyPath = () => {
+    setMenu(null);
+    strip.current?.focus({ preventScroll: true });
+    const names = shownNames(parent, folders, sort).filter((name) => picked.includes(name));
+    call("copy_text", { text: copiedPaths(parent, names) }).then(
+      () => toast(names.length > 1 ? t(`Đã sao chép ${names.length} đường dẫn`, `Copied ${names.length} paths`) : t("Đã sao chép đường dẫn", "Path copied")),
+      (e) => toast(String(e), true),
+    );
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     const shown = shownNames(parent, folders, sort);
-    if (e.key === "Backspace" || e.key === "Delete") askDelete(e.shiftKey ? "PermanentDelete" : "MoveToTrash");
+    // By position: with Option held, the C key types "ç".
+    if (e.code === "KeyC" && e.metaKey && e.altKey) copyPath();
+    else if (e.key === "Backspace" || e.key === "Delete") askDelete(e.shiftKey ? "PermanentDelete" : "MoveToTrash");
     else if (e.key === "a" && e.metaKey && path.length) set({ lens: { ...sel, picked: shown } });
     else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
       const to = moveLens(path, e.key, folders, sort);
@@ -190,6 +202,7 @@ function Browser() {
       </div>
       {menu && <Menu at={menu} onClose={() => { setMenu(null); strip.current?.focus({ preventScroll: true }); }} items={[
         [t("Hiện trong Finder", "Show in Finder"), "", reveal],
+        [t("Sao chép đường dẫn", "Copy path"), "⌥⌘C", copyPath],
         [t("Đưa vào Thùng rác", "Move to Trash"), "⌫", () => askDelete("MoveToTrash")],
         [t("Xóa vĩnh viễn", "Delete permanently"), "⇧⌫", () => askDelete("PermanentDelete")],
       ]} />}

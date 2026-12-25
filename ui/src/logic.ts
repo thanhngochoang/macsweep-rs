@@ -130,6 +130,10 @@ export function lensColumns({ path, picked }: LensSelection, folders: LensFolder
 export const shownNames = (folder: string[], folders: LensFolders, sort: LensSort) =>
   sortEntries(folders[lensKey(folder)]?.entries ?? [], sort).map((e) => e.name);
 
+/** What "Copy path" puts on the clipboard. */
+export const copiedPaths = (folder: string[], names: string[]) =>
+  names.length ? names.map((name) => `/${[...folder, name].join("/")}`).join("\n") : `/${folder.join("/")}`;
+
 export function moveLens(path: string[], key: string, folders: LensFolders, sort: LensSort): string[] {
   const names = (parent: string[]) => shownNames(parent, folders, sort);
   const parent = path.slice(0, -1);
