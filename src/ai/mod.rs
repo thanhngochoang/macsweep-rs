@@ -117,7 +117,7 @@ async fn ask_backend(cfg: &AppConfig, system: &str, user: &str, max_tokens: usiz
     })
 }
 
-/// What the AI is told about a file or folder the user asks about in Folder Lens.
+/// What the AI is told about a file or folder the user asks about in Space Lens.
 pub struct AskedItem {
     pub path: PathBuf,
     pub is_folder: bool,

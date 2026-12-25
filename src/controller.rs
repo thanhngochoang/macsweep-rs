@@ -105,9 +105,11 @@ pub struct LensEntry {
     name: String,
     size_bytes: u64,
     kind: LensKind,
+    /// Files anywhere inside a folder. `None` for a file.
+    file_count: Option<u64>,
 }
 
-/// One folder of the Folder Lens, with everything directly inside it, largest first.
+/// One folder of Space Lens, with everything directly inside it, largest first.
 #[derive(Debug, Serialize)]
 pub struct LensFolder {
     path: PathBuf,
@@ -635,7 +637,7 @@ impl Controller {
         });
     }
 
-    // ---- Folder Lens ----
+    // ---- Space Lens ----
 
     /// Shows the tree of the last session, then brings it up to date.
     fn restore_lens(self: &Arc<Self>) {
@@ -776,11 +778,13 @@ impl Controller {
             name: c.name.to_string_lossy().into_owned(),
             size_bytes: c.size_bytes,
             kind: LensKind::Folder,
+            file_count: Some(c.file_count),
         });
         let files = list_files(&path).unwrap_or_default().into_iter().map(|f| LensEntry {
             name: f.name.to_string_lossy().into_owned(),
             size_bytes: f.size_bytes,
             kind: LensKind::File,
+            file_count: None,
         });
         let mut entries: Vec<LensEntry> = folders.chain(files).collect();
         entries.sort_by_key(|e| std::cmp::Reverse(e.size_bytes));

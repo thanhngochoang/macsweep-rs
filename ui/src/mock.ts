@@ -85,11 +85,11 @@ const folder = (names: string[]): LensFolder => {
     : names.length === 1 && names[0] === "Users" ? ["me", "Shared"]
     : ["Documents", "Library", "Downloads", "node_modules", "Một thư mục có tên rất dài để thử cắt chữ", ".cargo"];
   return {
-    path: `/${names.join("/")}`, size_bytes: size, file_count: 12345, unreadable: names.includes("private"),
+    path: `/${names.join("/")}`, size_bytes: size + (names.length ? 0 : 43 * GB), file_count: 12345, unreadable: names.includes("private"),
     not_measured_bytes: names.length ? 0 : 43 * GB,
     entries: names.includes("private") || names.length > 6 ? [] : [
-      ...list.map((name, i) => ({ name, kind: "folder" as const, size_bytes: size / 2 ** (i + 1) })),
-      ...Array.from({ length: names.includes("node_modules") ? 5000 : 3 }, (_, i) => ({ name: `file-${i}.bin`, kind: "file" as const, size_bytes: size / 200 / (i + 1) })),
+      ...list.map((name, i) => ({ name, kind: "folder" as const, file_count: 48210 >> i, size_bytes: size / 2 ** (i + 1) })),
+      ...Array.from({ length: names.includes("node_modules") ? 5000 : 3 }, (_, i) => ({ name: `file-${i}.bin`, kind: "file" as const, file_count: null, size_bytes: size / 200 / (i + 1) })),
     ],
   };
 };

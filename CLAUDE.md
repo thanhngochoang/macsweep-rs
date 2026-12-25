@@ -55,7 +55,7 @@ A built-in target lives in two places in `src/scanner.rs`: metadata in `BUILTIN_
 
 ### Project clutter
 
-`clutter.rs` finds build and dependency folders in the tree Folder Lens measured, and adds them up into one item per project (IDs start with `found-`), because thousands of small files matter as much as one large file. It runs after a disk measurement and after each scan (`Controller::add_clutter`), so it finds nothing until the disk has been measured.
+`clutter.rs` finds build and dependency folders in the tree Space Lens measured, and adds them up into one item per project (IDs start with `found-`), because thousands of small files matter as much as one large file. It runs after a disk measurement and after each scan (`Controller::add_clutter`), so it finds nothing until the disk has been measured.
 
 - A folder counts only if the project file that recreates it is next to it. Hidden folders and `~/Library` are skipped: a `node_modules` there belongs to an installed tool.
 - The items are never preselected. `display_path` is the project folder, only for display: what gets deleted is in `action`.
@@ -68,16 +68,18 @@ A built-in target lives in two places in `src/scanner.rs`: metadata in `BUILTIN_
 - `uninstaller.rs` is a separate deletion path. Every path must pass `uninstall_block_reason`: its own allowlist (`is_valid_app_uninstall_path`) plus `is_forbidden_path` and the user's exclusions.
 - Don't add scan targets under blocked paths (e.g. `~/Library/Messages`): the cleaner refuses them, so the user sees an item that can never be cleaned.
 
-### Folder Lens (whole-disk usage)
+### Space Lens (whole-disk usage)
 
-`disk_usage.rs` (view in `ui/src/screens/Lens.tsx`, "Thư mục" in Vietnamese) is a Finder-style column browser that shows the size of every folder and file. It is for browsing, not a ranking of heavy folders. It is independent of the scan → classify flow. It starts only on user request, since it reads the whole disk and may trigger macOS permission prompts.
+`disk_usage.rs` (view in `ui/src/screens/Lens.tsx`, "Space Lens" in both languages) shows one folder at a time: a list of everything in it, and a bubble chart whose areas are the sizes (`packBubbles`). It is for browsing the whole tree, not a ranking of heavy folders. It is independent of the scan → classify flow. It starts only on user request, since it reads the whole disk and may trigger macOS permission prompts.
 
 - It walks `/System/Volumes/Data`, not `/`: firmlinks expose the same folders under both, so scanning `/` counts them twice. `find` maps paths back to `/Users/...`.
 - Folders are listed with `getattrlistbulk` (module `bulk`), which returns names and sizes in batches. Per-file `lstat` calls or extra calls per folder make the scan much slower.
-- The tree keeps every folder but no files; a folder's files are read when its column opens (`Controller::open_lens_folder`). Nodes store only their name to limit memory.
+- The tree keeps every folder but no files; a folder's files are read when it is shown (`Controller::open_lens_folder`). Nodes store only their name to limit memory.
 - `measure` is the parallel version for one path without a tree; the cleanup scan and the uninstaller use it. More threads or cheaper `open` calls do not speed up the walk (measured): nearly all time is spent in the kernel.
 - Sizes are allocated blocks, with hard links counted once. APFS clones are counted in full, so totals can exceed real usage.
 - `SF_DATALESS` folders (cloud placeholders) are skipped because listing them makes macOS download them. Mount points are skipped too.
+
+Navigation (`LensView` in `logic.ts`) keeps a back/forward history. The arrow buttons, ⌘[ and ⌘], and a two-finger swipe all use it. `trackSwipe` turns one swipe, with the momentum events macOS sends after it, into a single step.
 
 Later scans read only what changed (`DiskUsageReport::update`):
 
@@ -90,7 +92,7 @@ Deleting from it (`Controller::delete_in_lens`):
 
 - The UI sends folder and entry names; `browsed` looks them up in the measured folder, so the UI cannot make up a path.
 - `cleaner::browse_block_reason` decides what is allowed. It is stricter than `is_forbidden_path`, because the user can point at anything: outside the home folder only listed locations are deletable.
-- It goes through the queue as `CleanTask::DeleteBrowsed`. After each success `DiskUsageReport::remove` corrects the sizes and `lens_version` goes up, which makes the UI reload the open columns without a new measurement.
+- It goes through the queue as `CleanTask::DeleteBrowsed`. After each success `DiskUsageReport::remove` corrects the sizes and `lens_version` goes up, which makes the UI reload the shown folder without a new measurement.
 
 Asking the AI what something is (`Controller::explain_in_lens` → `ai::explain_item`): needs one of the optional backends, since the on-device model only rates junk. It sends the path and the names inside, never file contents, and only when the user asks. `cleaner::is_private_path` and the user's exclusions are refused, and left out of the names inside.
 
@@ -107,9 +109,10 @@ It always runs first as the baseline. The optional backends (local OpenAI-compat
 - The UI refers to scan items and apps by ID only. Paths to delete must always come from our own scan, never from the UI; related files of an app are matched against the scanned list.
 - Never hold the state lock while doing slow work. The pattern: set the busy flag, `send_status`, drop the lock, `spawn_blocking`, then lock again for the result.
 - Commands run on the main thread unless marked `async`, so anything that touches the disk or starts a process needs `#[tauri::command(async)]` or a spawned task.
-- `ui/src/store.ts` holds backend state and view state together, so each screen is as the user left it. `ui/src/logic.ts` holds the pure logic (filtering, selection, Folder Lens navigation) and its tests. Settings save on every change.
+- `ui/src/store.ts` holds backend state and view state together, so each screen is as the user left it. `ui/src/logic.ts` holds the pure logic (filtering, selection, Space Lens navigation) and its tests. Settings save on every change.
 - User-facing text is bilingual: `t("tiếng Việt", "English")` from `useT()`, Vietnamese is the default. Texts made in Rust use `if vi { … } else { … }`.
-- Colors are CSS variables in `ui/src/styles.css`, defined for both themes. Icons come from `lucide-react`. The sidebar is translucent and shows the macOS window material behind it.
+- Large & Old, Space Lens and the Uninstaller share one layout: a list on the left, and on the right `BubbleChart` (`ui/src/bubbles.tsx`) or, once an item is chosen, its `Detail`. The chart only repeats the list, so everything must also work from the list.
+- Colors are CSS variables in `ui/src/styles.css`, defined for both themes. Icons come from `lucide-react`. One gradient (`--page`) runs behind the whole window, sidebar included; everything on it is translucent (`--side`, `--panel`, `--button`).
 
 ### Version and updates
 

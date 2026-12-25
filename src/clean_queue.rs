@@ -14,7 +14,7 @@ use crate::config::{AppConfig, DeleteMode};
 use crate::scanner::ScanItem;
 use crate::uninstaller::{uninstall_app, InstalledApp, UninstallOptions};
 
-/// Something picked in Folder Lens.
+/// Something picked in Space Lens.
 #[derive(Debug, Clone)]
 pub struct BrowsedEntry {
     /// Names leading to it from the disk root.

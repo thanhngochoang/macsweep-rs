@@ -1,6 +1,7 @@
 import { FolderOpen, RefreshCw, ShieldOff, Trash2 } from "lucide-react";
-import { useEffect } from "react";
-import { Button, Checkbox, Header, SearchField, Select, Tag } from "../components";
+import { useEffect, useMemo, useState } from "react";
+import { BubbleChart, type BubbleItem } from "../bubbles";
+import { Button, Checkbox, Detail, Header, SearchField, Select } from "../components";
 import { relatedChosen } from "../dialogs";
 import { age, bytes } from "../format";
 import { appSize, visibleApps } from "../logic";
@@ -14,8 +15,12 @@ export function AppsScreen() {
   useEffect(() => {
     if (!get().apps.length) run("load_apps");
   }, []);
-  const visible = visibleApps(apps, appSearch, appSort);
-  const shown = visible.find((a) => a.id === appId) ?? visible[0];
+  const [hot, setHot] = useState<string | null>(null);
+  const visible = useMemo(() => visibleApps(apps, appSearch, appSort), [apps, appSearch, appSort]);
+  const bubbles = useMemo(() => visible.map((a): BubbleItem => ({
+    id: a.id, name: a.name, size_bytes: appSize(a), tone: a.running_pids.length ? "green" : "violet",
+  })), [visible]);
+  const shown = visible.find((a) => a.id === appId);
   return (
     <>
       <Header title={t("Gỡ ứng dụng", "Uninstaller")}
@@ -25,36 +30,41 @@ export function AppsScreen() {
         </Button>
       </Header>
       {!apps.length ? <div className="body skeletons"><i /><i /><i /><i /></div> : (
-        <div className="body split">
-          <div className="list-pane">
-            <div className="toolbar">
-              <SearchField value={appSearch} onChange={(v) => set({ appSearch: v })}
-                placeholder={t(`Tìm trong ${apps.length} ứng dụng`, `Search ${apps.length} apps`)} />
-              <Select label={t("Sắp xếp", "Sort")} value={appSort} onChange={(v) => set({ appSort: v })}
-                options={[["size", t("Dung lượng", "Size")], ["oldest", t("Lâu chưa mở", "Least used")], ["name", t("Tên", "Name")]]} />
-            </div>
-            <div className="scroll">
-              {!visible.length && <p className="hint">{t("Không có ứng dụng nào khớp.", "No matching apps.")}</p>}
-              {visible.map((a) => <AppRow key={a.id} app={a} active={a === shown} />)}
-            </div>
+        <>
+          <div className="toolbar">
+            <SearchField value={appSearch} onChange={(v) => set({ appSearch: v })}
+              placeholder={t(`Tìm trong ${apps.length} ứng dụng`, `Search ${apps.length} apps`)} />
+            <Select label={t("Sắp xếp", "Sort")} value={appSort} onChange={(v) => set({ appSort: v })}
+              options={[["size", t("Dung lượng", "Size")], ["oldest", t("Lâu chưa mở", "Least used")], ["name", t("Tên", "Name")]]} />
           </div>
-          {shown && <AppDetail app={shown} />}
-        </div>
+          <div className="split">
+            <div className="scroll list" onMouseLeave={() => setHot(null)}>
+              {!visible.length && <p className="hint">{t("Không có ứng dụng nào khớp.", "No matching apps.")}</p>}
+              {visible.map((a) => <AppRow key={a.id} app={a} active={a === shown} hot={a.id === hot} onHover={setHot} />)}
+            </div>
+            {shown ? <AppDetail app={shown} /> : (
+              <BubbleChart items={bubbles} hot={hot} onHover={setHot} onClick={(id) => set({ appId: id })}
+                legend={[["violet", t("Ứng dụng", "Apps")], ["green", t("Đang chạy", "Running")]]} />
+            )}
+          </div>
+        </>
       )}
     </>
   );
 }
 
-function AppRow({ app, active }: { app: InstalledApp; active: boolean }) {
+function AppRow({ app, active, hot, onHover }: { app: InstalledApp; active: boolean; hot: boolean; onHover: (id: string) => void }) {
   const t = useT();
   const queued = useStore((s) => s.queue.keys.includes(`app:${app.id}`));
   return (
-    <div className={`item app ${active ? "active" : ""}`}>
-      <button type="button" className="item-main" aria-current={active || undefined} onClick={() => set({ appId: app.id })}>
-        <span className="tile" aria-hidden>{app.name.slice(0, 1).toUpperCase()}</span>
-        <span className="item-text"><b>{app.name}</b><small>{age(app.last_used_days, t)}</small></span>
-        {queued ? <Tag tone="info">{t("Trong hàng đợi", "Queued")}</Tag>
-          : app.running_pids.length > 0 && <Tag tone="safe">{t("Đang chạy", "Running")}</Tag>}
+    <div className={`item app ${active ? "active" : ""} ${hot ? "hot" : ""}`} onMouseEnter={() => onHover(app.id)}>
+      <button type="button" className="item-main" aria-current={active || undefined} onClick={() => set({ appId: active ? null : app.id })}>
+        <span className={`tile ${app.running_pids.length ? "green" : "violet"}`} aria-hidden>{app.name.slice(0, 1).toUpperCase()}</span>
+        <span className="item-text"><b>{app.name}</b><small>
+          {queued ? <><b className="status info">{t("Trong hàng đợi", "Queued")}</b>, </>
+            : app.running_pids.length > 0 && <><b className="status safe">{t("Đang chạy", "Running")}</b>, </>}
+          {age(app.last_used_days, t)}
+        </small></span>
         <span className="size">{bytes(appSize(app))}</span>
       </button>
     </div>
@@ -68,7 +78,7 @@ function AppDetail({ app }: { app: InstalledApp }) {
   const setAll = (on: boolean) =>
     set({ relatedChoices: { ...choices, ...Object.fromEntries(app.related.map((r) => [r.path, on])) } });
   return (
-    <aside className="inspector" aria-label={app.name}>
+    <Detail key={app.id} label={app.name} closeLabel={t("Về biểu đồ", "Back to the chart")} onClose={() => set({ appId: null })}>
       <h2>{app.name}</h2>
       <p className="big">{bytes(appSize(app))}</p>
       <p className="path">{app.app_path}</p>
@@ -107,6 +117,6 @@ function AppDetail({ app }: { app: InstalledApp }) {
           </div>
         ))}
       </section>
-    </aside>
+    </Detail>
   );
 }

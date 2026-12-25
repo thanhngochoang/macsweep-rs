@@ -17,7 +17,7 @@ export function SettingsScreen() {
           options={[["general", t("Chung", "General")], ["targets", t("Mục quét", "Scan targets")],
             ["safety", t("An toàn", "Safety")], ["ai", "AI"]]} />
       </Header>
-      <div className="body scroll page"><Tab config={config} /></div>
+      <div className="body scroll page cards"><Tab config={config} /></div>
     </>
   );
 }

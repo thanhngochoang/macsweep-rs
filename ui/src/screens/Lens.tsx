@@ -1,14 +1,16 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronRight, File, Folder, FolderOpen, FolderSearch, RefreshCw, Settings, Sparkles, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderOpen, Orbit, RefreshCw, Settings, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { call } from "../api";
-import { Button, Empty, Header, IconButton, Segmented, Spinner } from "../components";
-import { bytes, count, dateTime } from "../format";
+import { BubbleChart, type BubbleItem } from "../bubbles";
+import { Button, Checkbox, Empty, Header, IconButton, Segmented, Spinner } from "../components";
+import { bytes, count, dateTime, share } from "../format";
 import {
-  copiedPaths, lensColumns, lensKey, moveLens, openPath, pick, shownNames, sortEntries, sum, trimSelection, type LensFolders,
+  copiedPaths, extend, goBack, goForward, keepExisting, leaveMissing, lensKey, openFolder, sortEntries, step, sum,
+  SWIPE_START, targets, toggle, trackSwipe, type LensView,
 } from "../logic";
 import { get, run, set, toast, useStore, useT, type LensQuestion } from "../store";
-import type { DeleteMode, Explanation, LensFolder, LensProgress } from "../types";
+import type { DeleteMode, Explanation, LensEntry, LensFolder, LensProgress } from "../types";
 
 export function LensScreen() {
   const t = useT();
@@ -19,7 +21,7 @@ export function LensScreen() {
   const sort = useStore((s) => s.lensSort);
   return (
     <>
-      <Header title={t("Thư mục", "Folder Lens")}
+      <Header title={"Space Lens"}
         sub={measuredAt
           ? t(`Đo lúc ${dateTime(measuredAt)}`, `Measured ${dateTime(measuredAt)}`)
           : t("Dung lượng của mọi thư mục và file trên ổ cứng", "The size of every folder and file on the disk")}>
@@ -45,7 +47,7 @@ function Start() {
   const t = useT();
   const disk = useStore((s) => s.report?.disk ?? s.disk);
   return (
-    <Empty icon={FolderSearch} title={t("Đi vào từng thư mục, thấy ngay dung lượng", "Step into any folder and see its size")}>
+    <Empty icon={Orbit} title={t("Đi vào từng thư mục, thấy ngay dung lượng", "Step into any folder and see its size")}>
       <p>{t(`Cần đo ${bytes(disk.used_bytes)} dữ liệu một lần, có thể mất vài phút. Chỉ đọc, không xóa gì. macOS có thể hỏi quyền truy cập vài thư mục.`,
             `This measures ${bytes(disk.used_bytes)} of data once and can take a few minutes. It only reads. macOS may ask for access to some folders.`)}</p>
       <Button variant="primary" onClick={() => run("lens_scan", { fromScratch: true })}>{t("Đo ổ cứng", "Measure the disk")}</Button>
@@ -129,132 +131,179 @@ function Answer({ question: { names, busy, answer, error } }: { question: LensQu
   );
 }
 
-interface MenuAt { x: number; y: number }
+interface MenuAt { x: number; y: number; names: string[] }
 type MenuItem = [label: string, keys: string, act: () => void];
+
+const go = (change: (view: LensView) => LensView) => set({ lens: change(get().lens) });
 
 function Browser() {
   const t = useT();
-  const sel = useStore((s) => s.lens);
+  const view = useStore((s) => s.lens);
   const sort = useStore((s) => s.lensSort);
   const question = useStore((s) => s.lensQuestion);
   const version = useStore((s) => s.status.lens_version);
-  const [folders, setFolders] = useState<LensFolders>({});
+  const [folders, setFolders] = useState<Record<string, LensFolder>>({});
   const [menu, setMenu] = useState<MenuAt | null>(null);
-  const asked = useRef(new Set<string>());
-  const strip = useRef<HTMLDivElement>(null);
-  const { path, picked } = sel;
-  const columns = lensColumns(sel, folders);
+  const [hot, setHot] = useState<string | null>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const key = lensKey(view.folder);
+  const folder = folders[key] as LensFolder | undefined;
+  const entries = useMemo(() => sortEntries(folder?.entries ?? [], sort), [folder, sort]);
+  const shown = useMemo(() => entries.map((e) => e.name), [entries]);
 
-  // Loads the open columns, again when sizes changed. Until then the old content stays visible.
+  // Reads the folder each time it is shown. Until the answer is here, its last known content is.
   useEffect(() => {
-    for (const names of columns) {
-      const key = lensKey(names);
-      if (asked.current.has(`${version}:${key}`)) continue;
-      asked.current.add(`${version}:${key}`);
-      call<LensFolder | null>("lens_open", { names }).then((folder) => {
-        if (folder && get().status.lens_version === version) setFolders((f) => ({ ...f, [key]: folder }));
-      });
-    }
-  });
+    let current = true;
+    setHot(null);
+    call<LensFolder | null>("lens_open", { names: view.folder }).then((read) => {
+      if (!current) return;
+      if (read) setFolders((f) => ({ ...f, [key]: read }));
+      else if (view.folder.length) go(leaveMissing);
+    }, (e) => toast(String(e), true));
+    return () => { current = false; };
+  }, [key, version]);
   useEffect(() => {
-    const trimmed = trimSelection(sel, folders);
-    if (trimmed !== sel) set({ lens: trimmed });
-  }, [sel, folders]);
-  useEffect(() => {
-    strip.current?.scrollTo({ left: strip.current.scrollWidth, behavior: "smooth" });
-  }, [columns.length]);
+    if (folder) go((v) => keepExisting(v, folder.entries.map((e) => e.name)));
+  }, [folder]);
 
-  const parent = path.slice(0, -1);
-  const entries = folders[lensKey(parent)]?.entries.filter((e) => picked.includes(e.name)) ?? [];
-  const askDelete = (mode: DeleteMode) => {
-    setMenu(null);
-    if (path.length && entries.length) set({ dialog: { kind: "browsed", folder: parent, entries, mode } });
-  };
-  const reveal = () => {
-    setMenu(null);
-    run("reveal", { path: `/${path.join("/")}` });
-  };
+  const focus = () => area.current?.focus({ preventScroll: true });
+  useEffect(focus, []);
 
-  const ask = () => {
-    setMenu(null);
-    askAi(path);
+  // On the window, so that they work wherever the focus is.
+  useEffect(() => {
+    let swipe = SWIPE_START;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.metaKey || get().dialog) return;
+      // By position: some keyboard layouts have no bracket on these keys.
+      if (e.code === "BracketLeft") go(goBack);
+      else if (e.code === "BracketRight") go(goForward);
+      else return;
+      e.preventDefault();
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || get().dialog) return;
+      // Without "natural" scrolling the fingers move the other way.
+      const flipped = (e as { webkitDirectionInvertedFromDevice?: boolean }).webkitDirectionInvertedFromDevice === false;
+      swipe = trackSwipe(swipe, flipped ? -e.deltaX : e.deltaX, e.deltaY, e.timeStamp);
+      if (swipe.go) go(swipe.go === "back" ? goBack : goForward);
+    };
+    addEventListener("keydown", onKey);
+    addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("wheel", onWheel);
+    };
+  }, []);
+
+  const open = (name: string) => go((v) => openFolder(v, [...v.folder, name]));
+  const askDelete = (names: string[], mode: DeleteMode) => {
+    const chosen = entries.filter((e) => names.includes(e.name));
+    if (chosen.length) set({ dialog: { kind: "browsed", folder: view.folder, entries: chosen, mode } });
   };
-  const copyPath = () => {
-    setMenu(null);
-    strip.current?.focus({ preventScroll: true });
-    const names = shownNames(parent, folders, sort).filter((name) => picked.includes(name));
-    call("copy_text", { text: copiedPaths(parent, names) }).then(
+  // With nothing chosen, these three are about the folder itself.
+  const reveal = (names: string[]) => run("reveal", { path: copiedPaths(view.folder, names.slice(0, 1)) });
+  const ask = (names: string[]) => askAi([...view.folder, ...names]);
+  const copyPath = (names: string[]) => {
+    call("copy_text", { text: copiedPaths(view.folder, shown.filter((n) => names.includes(n))) }).then(
       () => toast(names.length > 1 ? t(`Đã sao chép ${names.length} đường dẫn`, `Copied ${names.length} paths`) : t("Đã sao chép đường dẫn", "Path copied")),
       (e) => toast(String(e), true),
     );
   };
 
+  const chosen = targets(view);
   const onKeyDown = (e: KeyboardEvent) => {
-    const shown = shownNames(parent, folders, sort);
-    // By position: with Option held, the C key types "ç".
-    if (e.code === "KeyC" && e.metaKey && e.altKey) copyPath();
-    else if (e.key === "Backspace" || e.key === "Delete") askDelete(e.shiftKey ? "PermanentDelete" : "MoveToTrash");
-    else if (e.key === "a" && e.metaKey && path.length) set({ lens: { ...sel, picked: shown } });
-    else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-      const to = moveLens(path, e.key, folders, sort);
-      const extend = e.shiftKey && path.length > 0 && (e.key === "ArrowUp" || e.key === "ArrowDown");
-      set({ lens: extend ? pick(sel, parent, to[to.length - 1], "range", shown) : openPath(to) });
+    // Buttons and checkboxes handle these themselves.
+    if (e.target !== area.current && ["Enter", " "].includes(e.key)) return;
+    const entry = entries.find((x) => x.name === view.cursor);
+    if (e.code === "KeyC" && e.metaKey && e.altKey) copyPath(chosen); // by position: Option+C types "ç"
+    else if (e.key === "Backspace" || e.key === "Delete") askDelete(chosen, e.shiftKey ? "PermanentDelete" : "MoveToTrash");
+    else if (e.key === "a" && e.metaKey) set({ lens: { ...view, picked: shown } });
+    else if (e.key === "Escape") set({ lens: { ...view, picked: [] } });
+    else if (e.key === " " && entry) set({ lens: toggle(view, entry.name) });
+    else if (e.key === "ArrowLeft" || (e.key === "ArrowUp" && e.metaKey)) go((v) => openFolder(v, v.folder.slice(0, -1)));
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const to = step(view.cursor, e.key === "ArrowUp" ? -1 : 1, shown);
+      if (to !== null) set({ lens: e.shiftKey ? extend(view, to, shown) : { ...view, cursor: to } });
+    } else if (e.key === "ArrowRight" || e.key === "Enter") {
+      if (entry?.kind === "folder") open(entry.name);
+      else if (!entry && shown.length) set({ lens: { ...view, cursor: shown[0] } });
     } else return;
     e.preventDefault();
   };
-  const onPick = (names: string[], name: string, e: MouseEvent) => {
-    strip.current?.focus({ preventScroll: true });
-    const mode = e.shiftKey ? "range" : e.metaKey ? "toggle" : "one";
-    set({ lens: pick(sel, names, name, mode, shownNames(names, folders, sort)) });
+  const onClick = (entry: LensEntry, e: MouseEvent) => {
+    focus();
+    if (e.shiftKey) set({ lens: extend(view, entry.name, shown) });
+    else if (e.metaKey || entry.kind === "file") set({ lens: toggle(view, entry.name) });
+    else open(entry.name);
   };
-  const onMenu = (names: string[], name: string, e: MouseEvent) => {
+  const onMenu = (entry: LensEntry, e: MouseEvent) => {
     e.preventDefault();
-    strip.current?.focus({ preventScroll: true });
-    // A right click on a selected entry acts on the whole selection, as in Finder.
-    if (lensKey(names) !== lensKey(parent) || !picked.includes(name)) set({ lens: openPath([...names, name]) });
-    setMenu({ x: e.clientX, y: e.clientY });
+    // A right click on a ticked entry acts on all ticked ones, as in Finder.
+    const names = view.picked.includes(entry.name) ? view.picked : [entry.name];
+    set({ lens: { ...view, cursor: entry.name } });
+    setMenu({ x: e.clientX, y: e.clientY, names });
   };
+  const closeMenu = () => {
+    setMenu(null);
+    focus();
+  };
+  const item = (label: string, keys: string, act: (names: string[]) => void): MenuItem =>
+    [label, keys, () => { closeMenu(); act(menu!.names); }];
 
-  const root = folders[""];
-  if (!root) return null;
-  const size = path.length ? sum(entries, (e) => e.size_bytes) : root.size_bytes;
+  const pickedSize = sum(entries.filter((e) => view.picked.includes(e.name)), (e) => e.size_bytes);
+  const parts = { hot, view, onHover: setHot, onClick, onMenu };
   return (
-    <div className="lens">
+    <div className="lens" ref={area} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="crumbs">
+        <div className="history">
+          <button type="button" disabled={!view.back.length} onClick={() => go(goBack)}
+            aria-label={t("Quay lại", "Back")} title={t("Quay lại (⌘[ hoặc vuốt hai ngón sang phải)", "Back (⌘[ or swipe right with two fingers)")}><ChevronLeft size={18} aria-hidden /></button>
+          <button type="button" disabled={!view.forward.length} onClick={() => go(goForward)}
+            aria-label={t("Đi tới", "Forward")} title={t("Đi tới (⌘] hoặc vuốt hai ngón sang trái)", "Forward (⌘] or swipe left with two fingers)")}><ChevronRight size={18} aria-hidden /></button>
+        </div>
         <nav aria-label={t("Đường dẫn", "Path")}>
-          <button type="button" onClick={() => set({ lens: openPath([]) })}>{t("Ổ cứng", "Disk")}</button>
-          {(picked.length > 1 ? parent : path).map((name, i) => (
-            <span key={i}><ChevronRight size={13} aria-hidden />
-              <button type="button" aria-current={i === path.length - 1 || undefined}
-                onClick={() => set({ lens: openPath(path.slice(0, i + 1)) })}>{name}</button>
+          {[t("Ổ cứng", "Disk"), ...view.folder].map((name, i) => (
+            <span key={i}>{i > 0 && <ChevronRight size={13} aria-hidden />}
+              <button type="button" aria-current={i === view.folder.length ? "page" : undefined}
+                onClick={() => go((v) => openFolder(v, v.folder.slice(0, i)))}>{name}</button>
             </span>
           ))}
-          {picked.length > 1 && <span className="count">{t(`Đã chọn ${picked.length} mục`, `${picked.length} selected`)}</span>}
         </nav>
-        <b>{bytes(size)}</b>
-        <Button icon={FolderOpen} onClick={reveal}>{t("Hiện trong Finder", "Show in Finder")}</Button>
-        <Button icon={Sparkles} disabled={picked.length !== 1} onClick={ask}
-          title={t("Hỏi AI mục này dùng để làm gì", "Ask the AI what this is for")}>{t("Hỏi AI", "Ask AI")}</Button>
-        <Button icon={Trash2} disabled={!entries.length} onClick={() => askDelete("MoveToTrash")}>{t("Xóa", "Delete")}</Button>
+        {folder && <b>{bytes(folder.size_bytes)}</b>}
       </div>
       {question && <Answer question={question} />}
-      <div className="columns" ref={strip} tabIndex={0} onKeyDown={onKeyDown}
-        aria-label={t("Thư mục, dùng phím mũi tên để di chuyển", "Folders, use the arrow keys to move")}>
-        {columns.map((names, i) => {
-          const last = i === path.length - 1;
-          return (
-            <Column key={lensKey(names)} names={names} folder={folders[lensKey(names)]} focused={path[i]}
-              picked={last ? picked : path.slice(i, i + 1)} current={last}
-              onPick={(name, e) => onPick(names, name, e)} onMenu={(name, e) => onMenu(names, name, e)} />
-          );
-        })}
-      </div>
-      {menu && <Menu at={menu} onClose={() => { setMenu(null); strip.current?.focus({ preventScroll: true }); }} items={[
-        [t("Hiện trong Finder", "Show in Finder"), "", reveal],
-        [t("Sao chép đường dẫn", "Copy path"), "⌥⌘C", copyPath],
-        ...(picked.length === 1 ? [[t("Hỏi AI đây là gì", "Ask AI what this is"), "", ask] as MenuItem] : []),
-        [t("Đưa vào Thùng rác", "Move to Trash"), "⌫", () => askDelete("MoveToTrash")],
-        [t("Xóa vĩnh viễn", "Delete permanently"), "⇧⌫", () => askDelete("PermanentDelete")],
+      {!folder ? <div className="split"><p className="hint"><Spinner /></p></div>
+        : folder.unreadable ? <div className="empty"><p>{t("macOS chưa cho phép đọc thư mục này.", "macOS does not allow reading this folder yet.")}</p></div>
+        : !entries.length ? <div className="empty"><p>{t("Thư mục trống", "Empty folder")}</p></div>
+        : (
+          <div className="split" key={key}>
+            <List folder={folder} entries={entries} {...parts} />
+            <Chart folder={folder} {...parts} />
+          </div>
+        )}
+      <footer className="page-foot">
+        <p className="grow" aria-live="polite">
+          {view.picked.length
+            ? <>{t(`Đã chọn ${count(view.picked.length)} mục, `, `${count(view.picked.length)} selected, `)}<b>{bytes(pickedSize)}</b></>
+            : folder && t(`${count(entries.length)} mục, ${count(folder.file_count)} file`, `${count(entries.length)} items, ${count(folder.file_count)} files`)}
+          {!view.picked.length && folder && folder.not_measured_bytes > 0 && (
+            <span title={t("Phần của hệ thống, snapshot, hoặc thư mục macOS chưa cho đọc", "System files, snapshots, or folders macOS does not allow reading")}>
+              {t(`. Không đo được ${bytes(folder.not_measured_bytes)}`, `. ${bytes(folder.not_measured_bytes)} not measured`)}
+            </span>
+          )}
+        </p>
+        <Button icon={FolderOpen} onClick={() => reveal(chosen)}>{t("Hiện trong Finder", "Show in Finder")}</Button>
+        <Button icon={Sparkles} disabled={chosen.length > 1 || (!chosen.length && !view.folder.length)} onClick={() => ask(chosen)}
+          title={t("Hỏi AI mục này dùng để làm gì", "Ask the AI what this is for")}>{t("Hỏi AI", "Ask AI")}</Button>
+        <Button icon={Trash2} variant={view.picked.length ? "danger" : "plain"} disabled={!view.picked.length}
+          onClick={() => askDelete(view.picked, "MoveToTrash")}>{t("Xóa", "Delete")}</Button>
+      </footer>
+      {menu && <Menu at={menu} onClose={closeMenu} items={[
+        item(t("Hiện trong Finder", "Show in Finder"), "", reveal),
+        item(t("Sao chép đường dẫn", "Copy path"), "⌥⌘C", copyPath),
+        ...(menu.names.length === 1 ? [item(t("Hỏi AI đây là gì", "Ask AI what this is"), "", ask)] : []),
+        item(t("Đưa vào Thùng rác", "Move to Trash"), "⌫", (names) => askDelete(names, "MoveToTrash")),
+        item(t("Xóa vĩnh viễn", "Delete permanently"), "⇧⌫", (names) => askDelete(names, "PermanentDelete")),
       ]} />}
     </div>
   );
@@ -292,60 +341,80 @@ function Menu({ at, items, onClose }: { at: MenuAt; items: MenuItem[]; onClose: 
   );
 }
 
-function Column({ names, folder, focused, picked, current, onPick, onMenu }: {
-  names: string[]; folder?: LensFolder; focused?: string; picked: string[]; current: boolean;
-  onPick: (name: string, e: MouseEvent) => void; onMenu: (name: string, e: MouseEvent) => void;
-}) {
+interface PartProps {
+  folder: LensFolder;
+  view: LensView;
+  /** The entry under the pointer, lit up in the list and in the chart. */
+  hot: string | null;
+  onHover: (name: string | null) => void;
+  onClick: (entry: LensEntry, e: MouseEvent) => void;
+  onMenu: (entry: LensEntry, e: MouseEvent) => void;
+}
+
+const FolderArt = ({ size }: { size: number }) => (
+  <svg className="folder-art" width={size} height={size * 0.8} viewBox="0 0 40 32" aria-hidden>
+    <path className="flap" d="M4 1h10.5a4 4 0 0 1 2.9 1.2L19.6 4.5H36a4 4 0 0 1 4 4V20H0V5a4 4 0 0 1 4-4Z" />
+    <rect y="8" width="40" height="24" rx="4" />
+  </svg>
+);
+
+function FileArt({ name }: { name: string }) {
+  const ext = /[^.]\.([a-z0-9]{1,4})$/i.exec(name)?.[1];
+  return <span className="file-art" aria-hidden>{ext}</span>;
+}
+
+function List({ folder, entries, view, hot, onHover, onClick, onMenu }: PartProps & { entries: LensEntry[] }) {
   const t = useT();
-  const sort = useStore((s) => s.lensSort);
-  const scroller = useRef<HTMLDivElement>(null);
-  const entries = useMemo(() => sortEntries(folder?.entries ?? [], sort), [folder, sort]);
-  const rows = useVirtualizer({
-    count: entries.length,
-    getScrollElement: () => scroller.current,
-    estimateSize: () => 32,
-    overscan: 12,
-  });
   const queued = useStore((s) => s.queue.keys);
-  const at = focused === undefined ? -1 : entries.findIndex((e) => e.name === focused);
+  const scroller = useRef<HTMLDivElement>(null);
+  const rows = useVirtualizer({ count: entries.length, getScrollElement: () => scroller.current, estimateSize: () => 58, overscan: 8 });
+  const at = view.cursor === null ? -1 : entries.findIndex((e) => e.name === view.cursor);
   useEffect(() => {
     if (at >= 0) rows.scrollToIndex(at);
   }, [at]);
+  const measured = folder.size_bytes - folder.not_measured_bytes;
   return (
-    <section className={`column ${current ? "current" : ""}`} aria-label={names[names.length - 1] ?? t("Ổ cứng", "Disk")}>
-      <div className="scroll" ref={scroller}>
-        {!folder && <p className="hint"><Spinner /></p>}
-        {folder?.unreadable && <p className="hint">{t("macOS chưa cho phép đọc thư mục này.", "macOS does not allow reading this folder yet.")}</p>}
-        {folder && !folder.unreadable && entries.length === 0 && <p className="hint">{t("Thư mục trống", "Empty folder")}</p>}
-        <div style={{ height: rows.getTotalSize(), position: "relative" }}>
-          {rows.getVirtualItems().map((row) => {
-            const entry = entries[row.index];
-            const isFolder = entry.kind === "folder";
-            return (
-              <button key={row.key} type="button" tabIndex={-1} title={entry.name}
-                className={`entry ${queued.includes(`path:${folder!.path.replace(/\/$/, "")}/${entry.name}`) ? "queued" : ""}`}
-                aria-current={picked.includes(entry.name) || undefined}
-                style={{ transform: `translateY(${row.start}px)` }}
-                onClick={(e) => onPick(entry.name, e)} onContextMenu={(e) => onMenu(entry.name, e)}>
-                {isFolder ? <Folder size={16} className="folder" aria-hidden /> : <File size={16} aria-hidden />}
-                <span className="grow">{entry.name}</span>
+    <div className="scroll lens-list" ref={scroller} onMouseLeave={() => onHover(null)}>
+      <div role="list" style={{ height: rows.getTotalSize(), position: "relative" }}>
+        {rows.getVirtualItems().map((row) => {
+          const entry = entries[row.index];
+          const { name } = entry;
+          const state = [
+            "entry", hot === name && "hot", view.cursor === name && "cursor", view.picked.includes(name) && "picked",
+            queued.includes(`path:${folder.path.replace(/\/$/, "")}/${name}`) && "queued",
+          ].filter(Boolean).join(" ");
+          return (
+            <div key={name} role="listitem" className={state} style={{ transform: `translateY(${row.start}px)` }}
+              onMouseEnter={() => onHover(name)} onContextMenu={(e) => onMenu(entry, e)}>
+              <Checkbox checked={view.picked.includes(name)} label={t(`Chọn ${name}`, `Select ${name}`)}
+                onChange={() => go((v) => toggle(v, name))} />
+              <button type="button" tabIndex={-1} title={name} onClick={(e) => onClick(entry, e)}>
+                <span className="art">{entry.kind === "folder" ? <FolderArt size={36} /> : <FileArt name={name} />}</span>
+                <span className="item-text">
+                  <span>{name}</span>
+                  <small>{share(entry.size_bytes, measured)}{entry.file_count !== null && t(`, ${count(entry.file_count)} file`, `, ${count(entry.file_count)} files`)}</small>
+                </span>
                 <span className="size">{bytes(entry.size_bytes)}</span>
-                {isFolder ? <ChevronRight size={13} aria-hidden /> : <i className="no-chevron" />}
+                {entry.kind === "folder" ? <ChevronRight size={15} aria-hidden /> : <i className="no-chevron" />}
               </button>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
       </div>
-      {folder && (
-        <footer>
-          {t(`${count(entries.length)} mục, ${count(folder.file_count)} file`, `${count(entries.length)} items, ${count(folder.file_count)} files`)}
-          {folder.not_measured_bytes > 0 && (
-            <p title={t("Phần của hệ thống, snapshot, hoặc thư mục macOS chưa cho đọc", "System files, snapshots, or folders macOS does not allow reading")}>
-              {t(`Không đo được ${bytes(folder.not_measured_bytes)}`, `${bytes(folder.not_measured_bytes)} not measured`)}
-            </p>
-          )}
-        </footer>
-      )}
-    </section>
+    </div>
+  );
+}
+
+function Chart({ folder, view, hot, onHover, onClick, onMenu }: PartProps) {
+  const t = useT();
+  const items = useMemo(() => folder.entries.map((e): BubbleItem => ({
+    id: e.name, name: e.name, size_bytes: e.size_bytes,
+    ...(e.kind === "folder" ? { tone: "teal", art: (size) => <FolderArt size={size} /> } : { tone: "violet" }),
+  })), [folder]);
+  const entry = (name: string) => folder.entries.find((e) => e.name === name)!;
+  return (
+    <BubbleChart items={items} legend={[["teal", t("Thư mục", "Folders")], ["violet", t("File", "Files")]]}
+      hot={hot} picked={(name) => view.picked.includes(name)} onHover={onHover}
+      onClick={(name, e) => onClick(entry(name), e)} onMenu={(name, e) => onMenu(entry(name), e)} />
   );
 }

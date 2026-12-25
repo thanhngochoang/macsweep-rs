@@ -176,7 +176,7 @@ fn check_single_path_private(path: &Path) -> bool {
         )
 }
 
-/// Why something picked in Folder Lens may not be deleted, if so. There the user can point at any
+/// Why something picked in Space Lens may not be deleted, if so. There the user can point at any
 /// path, so on top of the blocklist this protects the folders macOS and apps expect to exist.
 pub fn browse_block_reason(path: &Path, cfg: &AppConfig) -> Option<&'static str> {
     let vi = cfg.language == crate::config::Language::Vietnamese;
@@ -222,7 +222,7 @@ fn is_structural_path(path: &Path) -> bool {
     !deletable
 }
 
-/// Deletes something picked in Folder Lens.
+/// Deletes something picked in Space Lens.
 pub fn delete_browsed(path: &Path, size_bytes: u64, cfg: &AppConfig) -> CleanItemResult {
     let gone = fs::symlink_metadata(path).is_err();
     let res = if gone {

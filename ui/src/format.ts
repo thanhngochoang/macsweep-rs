@@ -14,6 +14,12 @@ export function bytes(n: number): string {
   return `${i === 0 ? n : n.toFixed(n >= 100 ? 0 : 1)} ${units[i]}`;
 }
 
+/** `part` of `whole` in percent. */
+export function share(part: number, whole: number): string {
+  const percent = whole > 0 ? (part / whole) * 100 : 0;
+  return percent > 0 && percent < 0.1 ? "< 0.1%" : `${percent.toFixed(percent >= 10 || percent === 0 ? 0 : 1)}%`;
+}
+
 export function age(days: number | null, t: T): string {
   if (days === null) return t("Không rõ", "Unknown");
   if (days === 0) return t("Hôm nay", "Today");

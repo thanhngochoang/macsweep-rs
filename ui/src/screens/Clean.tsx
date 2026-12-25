@@ -1,10 +1,15 @@
-import { ChevronRight, FolderOpen, LoaderCircle, RefreshCw, Settings, SparklesIcon, Trash2, TriangleAlert } from "lucide-react";
-import { Button, Checkbox, Empty, Header, SearchField, Segmented, Select, Tag } from "../components";
+import {
+  AppWindow, BrainCircuit, ChevronRight, CodeXml, Cog, Container, Folder, FolderOpen, Hammer, LoaderCircle, MonitorSmartphone, Package,
+  RefreshCw, Settings, SparklesIcon, Trash2, TriangleAlert, type LucideIcon,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { BubbleChart, type BubbleItem, type BubbleTone } from "../bubbles";
+import { Button, Checkbox, Detail, Empty, Header, SearchField, Segmented, Select, Tag } from "../components";
 import { cleanItems } from "../dialogs";
 import { age, bytes, categoryLabel, count, safetyLabel, safetyTone, verdictLabel, verdictTone, type T, type Tone } from "../format";
 import { canClean, isInUse, isSelected, isStale, isSystemManaged, selectSafe, sum, visibleItems } from "../logic";
 import { get, run, set, useStore, useT } from "../store";
-import type { Analysis, Report, Safety, ScanItem } from "../types";
+import type { Analysis, Category, Report, Safety, ScanItem } from "../types";
 
 const useQueued = () => {
   const keys = useStore((s) => s.queue.keys);
@@ -16,21 +21,12 @@ export function CleanScreen() {
   const report = useStore((s) => s.report);
   const scanning = useStore((s) => s.status.scanning);
   const queueIdle = useStore((s) => s.queue.running === null);
-  const choices = useStore((s) => s.choices);
-  const queued = useQueued();
-  const selected = report?.items.filter((i) => isSelected(i, choices, queued)) ?? [];
-  const size = sum(selected, (i) => i.size_bytes);
-  const clean = () =>
-    get().config.confirm_before_delete ? set({ dialog: { kind: "clean", items: selected } }) : cleanItems(selected);
   return (
     <>
       <Header title={t("Nặng & cũ", "Large & Old")}
         sub={report && t(`${report.items.length} mục, quét lúc ${clock(report)}`, `${report.items.length} items, scanned at ${clock(report)}`)}>
         <Button icon={RefreshCw} busy={scanning} disabled={!queueIdle} onClick={() => run("start_scan")}>
           {scanning ? t("Đang quét", "Scanning") : t("Quét lại", "Rescan")}
-        </Button>
-        <Button variant="primary" icon={Trash2} disabled={selected.length === 0 || scanning} onClick={clean}>
-          {selected.length ? t(`Dọn ${bytes(size)}`, `Clean ${bytes(size)}`) : t("Dọn mục đã chọn", "Clean selected")}
         </Button>
       </Header>
       {report ? <Results report={report} /> : scanning ? (
@@ -50,48 +46,82 @@ export function CleanScreen() {
 
 const clock = (r: Report) => new Date(r.scanned_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-/** In the order they are shown. */
-const GROUPS: Safety[] = ["Safe", "Review", "Caution"];
+const TONES: Record<Safety, BubbleTone> = { Safe: "green", Review: "amber", Caution: "red" };
+const ICONS: Record<Category, LucideIcon> = {
+  DevCache: Package, Docker: Container, VirtualMachine: MonitorSmartphone, IdeAndEditor: CodeXml, AiModels: BrainCircuit,
+  BrowserAndApp: AppWindow, ProjectBuild: Hammer, SystemLeftover: Cog, Custom: Folder,
+};
 
 function Results({ report }: { report: Report }) {
   const t = useT();
-  const { filter, itemSort, itemSearch, itemId, config } = useStore((s) => s);
-  const items = visibleItems(report.items, filter, itemSearch, itemSort, config.stale_days_threshold);
-  const inspected = items.find((i) => i.id === itemId) ?? GROUPS.flatMap((g) => items.find((i) => i.safety === g) ?? [])[0];
-  return (
-    <div className="body split">
-      <div className="list-pane">
-        <DiskSummary report={report} />
-        <div className="toolbar">
-          <Segmented label={t("Lọc", "Filter")} value={filter} onChange={(v) => set({ filter: v })}
-            options={[["all", t("Tất cả", "All")], ["safe", t("An toàn", "Safe")], ["review", t("Cân nhắc", "Review")],
-              ["stale", t("Lâu chưa dùng", "Stale")]]} />
-          <SearchField value={itemSearch} onChange={(v) => set({ itemSearch: v })}
-            placeholder={t("Tìm kiếm", "Search")} />
-          <Select label={t("Sắp xếp", "Sort")} value={itemSort} onChange={(v) => set({ itemSort: v })}
-            options={[["size", t("Dung lượng", "Size")], ["oldest", t("Lâu chưa dùng", "Oldest")], ["safest", t("An toàn nhất", "Safest")]]} />
-        </div>
-        <div className="scroll">
-          {items.length === 0 && (
-            <p className="hint">{t("Không có mục nào khớp.", "No matching items.")}</p>
-          )}
-          <Group safety="Safe" title={t("An toàn để dọn", "Safe to clean")} items={items} shown={inspected?.id} />
-          <Group safety="Review" title={t("Nên xem trước", "Review first")} items={items} shown={inspected?.id} />
-          <Group safety="Caution" title={t("Hệ thống và quản trị", "System and admin")} items={items} shown={inspected?.id} />
-        </div>
-        <div className="list-foot">
-          <Button variant="ghost" onClick={() =>
-            set({ choices: selectSafe(report.items, config.protect_active_processes) })}>
-            {t("Chọn mục an toàn", "Select safe items")}
-          </Button>
-          <Button variant="ghost" onClick={() =>
-            set({ choices: Object.fromEntries(report.items.map((i) => [i.id, false])) })}>
-            {t("Bỏ chọn hết", "Clear selection")}
-          </Button>
-        </div>
-      </div>
-      {inspected && <Inspector item={inspected} />}
+  const { filter, itemSort, itemSearch, itemId, choices, config } = useStore((s) => s);
+  const queued = useQueued();
+  const [hot, setHot] = useState<string | null>(null);
+  const items = useMemo(() => visibleItems(report.items, filter, itemSearch, itemSort, config.stale_days_threshold),
+    [report, filter, itemSearch, itemSort, config.stale_days_threshold]);
+  const bubbles = useMemo(() => items.map((i): BubbleItem => {
+    const Icon = ICONS[i.category];
+    return { id: i.id, name: i.name, size_bytes: i.size_bytes, tone: TONES[i.safety], art: (size) => <Icon size={size * 0.7} strokeWidth={1.4} aria-hidden /> };
+  }), [items]);
+  const inspected = items.find((i) => i.id === itemId);
+  const group = { items, shown: inspected?.id, hot, onHover: setHot };
+  return <>
+    <DiskSummary report={report} />
+    <div className="toolbar">
+      <Segmented label={t("Lọc", "Filter")} value={filter} onChange={(v) => set({ filter: v })}
+        options={[["all", t("Tất cả", "All")], ["safe", t("An toàn", "Safe")], ["review", t("Cân nhắc", "Review")],
+          ["stale", t("Lâu chưa dùng", "Stale")]]} />
+      <SearchField value={itemSearch} onChange={(v) => set({ itemSearch: v })}
+        placeholder={t("Tìm kiếm", "Search")} />
+      <Select label={t("Sắp xếp", "Sort")} value={itemSort} onChange={(v) => set({ itemSort: v })}
+        options={[["size", t("Dung lượng", "Size")], ["oldest", t("Lâu chưa dùng", "Oldest")], ["safest", t("An toàn nhất", "Safest")]]} />
     </div>
+    <div className="split">
+      <div className="scroll list" onMouseLeave={() => setHot(null)}>
+        {items.length === 0 && (
+          <p className="hint">{t("Không có mục nào khớp.", "No matching items.")}</p>
+        )}
+        <Group safety="Safe" title={t("An toàn để dọn", "Safe to clean")} {...group} />
+        <Group safety="Review" title={t("Nên xem trước", "Review first")} {...group} />
+        <Group safety="Caution" title={t("Hệ thống và quản trị", "System and admin")} {...group} />
+      </div>
+      {inspected ? <Inspector item={inspected} /> : (
+        <BubbleChart items={bubbles} hot={hot} onHover={setHot} onClick={(id) => set({ itemId: id })}
+          picked={(id) => isSelected(items.find((i) => i.id === id)!, choices, queued)}
+          legend={[["green", t("An toàn", "Safe")], ["amber", t("Cân nhắc", "Review")], ["red", t("Thận trọng", "Caution")]]} />
+      )}
+    </div>
+    <SelectionBar report={report} />
+  </>;
+}
+
+function SelectionBar({ report }: { report: Report }) {
+  const t = useT();
+  const scanning = useStore((s) => s.status.scanning);
+  const choices = useStore((s) => s.choices);
+  const queued = useQueued();
+  const selected = report.items.filter((i) => isSelected(i, choices, queued));
+  const clean = () =>
+    get().config.confirm_before_delete ? set({ dialog: { kind: "clean", items: selected } }) : cleanItems(selected);
+  return (
+    <footer className="page-foot">
+      <p className="grow" aria-live="polite">
+        {selected.length
+          ? <>{t(`Đã chọn ${selected.length} mục, `, `${selected.length} selected, `)}<b>{bytes(sum(selected, (i) => i.size_bytes))}</b></>
+          : t("Chưa chọn mục nào", "Nothing selected")}
+      </p>
+      <Button variant="ghost" onClick={() =>
+        set({ choices: selectSafe(report.items, get().config.protect_active_processes) })}>
+        {t("Chọn mục an toàn", "Select safe items")}
+      </Button>
+      <Button variant="ghost" disabled={!selected.length} onClick={() =>
+        set({ choices: Object.fromEntries(report.items.map((i) => [i.id, false])) })}>
+        {t("Bỏ chọn hết", "Clear selection")}
+      </Button>
+      <Button variant="primary" icon={Trash2} disabled={selected.length === 0 || scanning} onClick={clean}>
+        {t("Dọn mục đã chọn", "Clean selected")}
+      </Button>
+    </footer>
   );
 }
 
@@ -118,7 +148,9 @@ function DiskSummary({ report: { disk, items } }: { report: Report }) {
   );
 }
 
-function Group({ safety, title, items: all, shown }: { safety: Safety; title: string; items: ScanItem[]; shown?: string }) {
+function Group({ safety, title, items: all, shown, hot, onHover }: {
+  safety: Safety; title: string; items: ScanItem[]; shown?: string; hot: string | null; onHover: (id: string) => void;
+}) {
   const t = useT();
   const folded = useStore((s) => s.folded);
   const choices = useStore((s) => s.choices);
@@ -131,42 +163,46 @@ function Group({ safety, title, items: all, shown }: { safety: Safety; title: st
   return (
     <section className="group">
       <div className="group-head">
+        {can.length > 0 ? (
+          <Checkbox label={t(`Chọn cả nhóm ${title}`, `Select all in ${title}`)} checked={allOn}
+            onChange={(on) => set({ choices: { ...choices, ...Object.fromEntries(can.map((i) => [i.id, on])) } })} />
+        ) : <i className="no-check" />}
         <button type="button" className="fold" aria-expanded={open}
           onClick={() => set({ folded: { ...folded, [safety]: open } })}>
           <ChevronRight size={15} aria-hidden /><i className={`dot ${safetyTone(safety)}`} />
           <h2>{title}</h2><span>{items.length}</span>
         </button>
         <b>{bytes(sum(items, (i) => i.size_bytes))}</b>
-        {can.length > 0 && (
-          <Checkbox label={t(`Chọn cả nhóm ${title}`, `Select all in ${title}`)} checked={allOn}
-            onChange={(on) => set({ choices: { ...choices, ...Object.fromEntries(can.map((i) => [i.id, on])) } })} />
-        )}
       </div>
       {open && items.map((i) => (
-        <ItemRow key={i.id} item={i} active={i.id === shown} queued={queued.has(`item:${i.id}`)}
+        <ItemRow key={i.id} item={i} active={i.id === shown} hot={i.id === hot} onHover={onHover} queued={queued.has(`item:${i.id}`)}
           selected={isSelected(i, choices, queued)} />
       ))}
     </section>
   );
 }
 
-function ItemRow({ item, active, queued, selected }: { item: ScanItem; active: boolean; queued: boolean; selected: boolean }) {
+function ItemRow({ item, active, hot, queued, selected, onHover }: {
+  item: ScanItem; active: boolean; hot: boolean; queued: boolean; selected: boolean; onHover: (id: string) => void;
+}) {
   const t = useT();
   const analysis = useStore((s) => s.analyses[item.id]);
   const stale = useStore((s) => isStale(item, s.config.stale_days_threshold));
   const status = itemStatus(item, queued, analysis, t);
+  const Icon = ICONS[item.category];
   return (
-    <div className={`item ${active ? "active" : ""}`}>
-      <button type="button" className="item-main" aria-current={active || undefined} onClick={() => set({ itemId: item.id })}>
-        <span className="item-text">
-          <b>{item.name}</b>
-          <small>{categoryLabel(item.category, t)}, <span className={stale ? "warn-text" : undefined}>{age(item.days_since_used, t).toLowerCase()}</span></small>
-        </span>
-        {status && <Tag tone={status[0]}>{status[1]}</Tag>}
-        <span className="size">{bytes(item.size_bytes)}</span>
-      </button>
+    <div className={`item ${active ? "active" : ""} ${hot ? "hot" : ""} ${queued ? "queued" : ""}`} onMouseEnter={() => onHover(item.id)}>
       <Checkbox label={t(`Chọn ${item.name}`, `Select ${item.name}`)} checked={selected} disabled={!canClean(item) || queued}
         onChange={(on) => set({ choices: { ...get().choices, [item.id]: on } })} />
+      <button type="button" className="item-main" title={item.name} aria-current={active || undefined}
+        onClick={() => set({ itemId: active ? null : item.id })}>
+        <span className={`tile ${TONES[item.safety]}`} aria-hidden><Icon size={20} strokeWidth={1.8} /></span>
+        <span className="item-text">
+          <b>{item.name}</b>
+          <small>{status && <><b className={`status ${status[0]}`}>{status[1]}</b>, </>}{categoryLabel(item.category, t)}, <span className={stale ? "warn-text" : undefined}>{age(item.days_since_used, t).toLowerCase()}</span></small>
+        </span>
+        <span className="size">{bytes(item.size_bytes)}</span>
+      </button>
     </div>
   );
 }
@@ -189,7 +225,7 @@ function Inspector({ item }: { item: ScanItem }) {
   const queued = useStore((s) => s.queue.keys.includes(`item:${item.id}`));
   const managed = isSystemManaged(item);
   return (
-    <aside className="inspector" key={item.id} aria-label={item.name}>
+    <Detail key={item.id} label={item.name} closeLabel={t("Về biểu đồ", "Back to the chart")} onClose={() => set({ itemId: null })}>
       <Tag tone={safetyTone(item.safety)}>{safetyLabel(item.safety, t)}</Tag>
       <h2>{item.name}</h2>
       <p className="big">{bytes(item.size_bytes)}</p>
@@ -245,7 +281,7 @@ function Inspector({ item }: { item: ScanItem }) {
           </ul>
         </section>
       )}
-    </aside>
+    </Detail>
   );
 }
 

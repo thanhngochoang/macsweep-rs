@@ -156,7 +156,8 @@ export interface Snapshot {
   status: Status;
 }
 
-export interface LensEntry { name: string; size_bytes: number; kind: "folder" | "file" }
+/** `file_count` counts everything inside a folder; it is null for a file. */
+export interface LensEntry { name: string; size_bytes: number; kind: "folder" | "file"; file_count: number | null }
 export interface LensFolder {
   path: string;
   size_bytes: number;

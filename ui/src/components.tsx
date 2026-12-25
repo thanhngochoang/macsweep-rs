@@ -1,5 +1,5 @@
-import { Check, LoaderCircle, Search, type LucideIcon } from "lucide-react";
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Check, LoaderCircle, Search, X, type LucideIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Tone } from "./format";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -112,6 +112,25 @@ export function Select<V extends string>({ value, options, onChange, label }: {
     <select className="select" value={value} aria-label={label} onChange={(e) => onChange(e.target.value as V)}>
       {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
     </select>
+  );
+}
+
+/** Details of one item, in the place of the chart until closed. */
+export function Detail({ label, closeLabel, onClose, children }: {
+  label: string; closeLabel: string; onClose: () => void; children: ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+  return (
+    <aside className="inspector" aria-label={label}>
+      <IconButton icon={X} label={closeLabel} onClick={onClose} />
+      {children}
+    </aside>
   );
 }
 

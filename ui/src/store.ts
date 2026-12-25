@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { backend, call } from "./api";
 import type { T } from "./format";
-import type { AppSort, Choices, Filter, ItemSort, LensSelection, LensSort } from "./logic";
+import { LENS_START, type AppSort, type Choices, type Filter, type ItemSort, type LensSort, type LensView } from "./logic";
 import type { Analysis, Config, DeleteMode, Explanation, InstalledApp, LensEntry, ScanItem, Snapshot } from "./types";
 
 export type Screen = "clean" | "lens" | "apps" | "ai" | "maintenance" | "history" | "settings";
@@ -13,7 +13,7 @@ export type Dialog =
   | { kind: "browsed"; folder: string[]; entries: LensEntry[]; mode: DeleteMode };
 export interface Toast { id: number; message: string; is_error: boolean }
 
-/** What the user asked the AI about in Folder Lens. */
+/** What the user asked the AI about in Space Lens. */
 export interface LensQuestion { names: string[]; busy: boolean; answer?: Explanation; error?: string }
 
 /** View state lives here too, so every screen is as the user left it when they come back. */
@@ -33,7 +33,7 @@ export interface AppState extends Snapshot {
   appSearch: string;
   /** Related files the user ticked or unticked, by path. */
   relatedChoices: Choices;
-  lens: LensSelection;
+  lens: LensView;
   lensSort: LensSort;
   lensQuestion: LensQuestion | null;
 }
@@ -53,7 +53,7 @@ const view = {
   appSort: "size",
   appSearch: "",
   relatedChoices: {},
-  lens: { path: [], picked: [], anchor: "" },
+  lens: LENS_START,
   lensSort: "size",
   lensQuestion: null,
 } satisfies Partial<AppState>;

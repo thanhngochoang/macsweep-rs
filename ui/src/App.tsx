@@ -1,4 +1,4 @@
-import { CircleArrowUp, Clock, FolderSearch, HardDrive, LayoutDashboard, ListX, PackageX, Settings, Sparkles, TriangleAlert, Wrench, X,
+import { CircleArrowUp, Clock, HardDrive, LayoutDashboard, ListX, Orbit, PackageX, Settings, Sparkles, TriangleAlert, Wrench, X,
   CircleCheck, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -62,7 +62,7 @@ function Sidebar() {
     <nav className="sidebar" aria-label={t("Màn hình", "Screens")}>
       <div className="drag" data-tauri-drag-region />
       {link("clean", LayoutDashboard, t("Nặng & cũ", "Large & Old"))}
-      {link("lens", FolderSearch, t("Thư mục", "Folder Lens"))}
+      {link("lens", Orbit, "Space Lens")}
       {link("apps", PackageX, t("Gỡ ứng dụng", "Uninstaller"))}
       <hr />
       {link("ai", Sparkles, t("Phân loại AI", "AI classifier"))}

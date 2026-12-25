@@ -1,5 +1,5 @@
 //! Finds folders that are heavy because of what they add up to: thousands of small build files
-//! spread over a project. Works on the tree Folder Lens already measured, so it needs no scan.
+//! spread over a project. Works on the tree Space Lens already measured, so it needs no scan.
 
 use std::collections::BTreeMap;
 use std::fs;
