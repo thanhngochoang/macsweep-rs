@@ -3,6 +3,7 @@ name = "macsweep-rs"
 version = "0.8.2"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/thanhngochoang/macsweep-rs"
 description = "macOS disk cleaner for developers"
 
 [lib]

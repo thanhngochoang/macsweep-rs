@@ -111,6 +111,10 @@ It always runs first as the baseline. The optional backends (local OpenAI-compat
 - User-facing text is bilingual: `t("tiếng Việt", "English")` from `useT()`, Vietnamese is the default. Texts made in Rust use `if vi { … } else { … }`.
 - Colors are CSS variables in `ui/src/styles.css`, defined for both themes. Icons come from `lucide-react`. The sidebar is translucent and shows the macOS window material behind it.
 
+### Version and updates
+
+The version comes from `Cargo.toml` and the GitHub address from its `repository` field. `updates.rs` asks GitHub for the latest release (at startup if `check_updates_on_startup`, or from Settings) and only links to the download page; it installs nothing. A release needs a tag like `v0.8.2`, and its numbers must be higher for the app to notice it.
+
 ### Persistence
 
 `config.toml`, `history.json` and `ml_feedback.json` live in `AppConfig::config_dir()`, which on macOS is `~/Library/Application Support/macsweep-rs/`.

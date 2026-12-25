@@ -45,7 +45,7 @@ const app = (name: string, gb: number, days: number, over: Partial<InstalledApp>
 
 const config: Config = {
   theme: location.hash === "#light" ? "Light" : "Dark", language: "Vietnamese", delete_mode: "MoveToTrash",
-  confirm_before_delete: true, protect_active_processes: true, auto_scan_on_startup: true, stale_days_threshold: 14,
+  confirm_before_delete: true, protect_active_processes: true, auto_scan_on_startup: true, check_updates_on_startup: true, stale_days_threshold: 14,
   reminder_interval_days: 7, notify_threshold_gb: 10, project_scan_roots: ["~/Projects"],
   excluded_paths: ["~/.ssh", "~/.gradle/jdks"], builtin_target_enabled: {}, custom_targets: [],
   ai: {
@@ -73,7 +73,7 @@ const state: Snapshot = {
   }])),
   status: {
     scanning: false, apps_loading: false, lens_scanning: false, lens_updating: false, lens_measured_at: null, lens_version: 0, ai_busy: [], maintenance_busy: null,
-    maintenance_output: null, full_disk_access: false, apfs_snapshots: [], launch_agent: false, feedback_count: 4,
+    maintenance_output: null, full_disk_access: false, apfs_snapshots: [], launch_agent: false, feedback_count: 4, version: "0.8.3", update: "0.9.0",
   },
 };
 const status = (patch: Partial<Snapshot["status"]>) => emit("status", Object.assign(state.status, patch));
@@ -120,6 +120,7 @@ const commands: Record<string, (args: never) => unknown> = {
     pending: [{ id: 2, title: "Gỡ Figma" }], keys: ids.map((i) => `item:${i}`),
   }),
   stop_queue: () => { emit("queue", { running: null, pending: [], keys: [] }); emit("toast", { message: "Đã dọn 2 mục, thu hồi 17.6 GB", is_error: false }); },
+  check_update: () => state.status.update,
   pick_folder: () => "/Users/me/Projects",
   inspect_path: ({ path }: { path: string }) => ({ path, size_bytes: 2 * GB, analysis: state.analyses.npm }),
   test_backend: () => { throw "Không kết nối được http://localhost:11434"; },

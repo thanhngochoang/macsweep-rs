@@ -106,6 +106,9 @@ export interface Status {
   apfs_snapshots: string[];
   launch_agent: boolean;
   feedback_count: number;
+  version: string;
+  /** A newer version on GitHub. */
+  update: string | null;
 }
 
 export interface Config {
@@ -115,6 +118,7 @@ export interface Config {
   confirm_before_delete: boolean;
   protect_active_processes: boolean;
   auto_scan_on_startup: boolean;
+  check_updates_on_startup: boolean;
   stale_days_threshold: number;
   reminder_interval_days: number;
   notify_threshold_gb: number;

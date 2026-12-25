@@ -10,6 +10,7 @@ use macsweep::ai::Explanation;
 use macsweep::config::{AiBackend, AppConfig, DeleteMode, ThemeMode};
 use macsweep::controller::{AdhocResult, BlockedEntry, Controller, LensFolder, LensProgress};
 use macsweep::deep_os::{open_full_disk_access_settings, OsMaintenanceTask};
+use macsweep::updates::RELEASE_PAGE;
 use macsweep::scanner::{BuiltinTargetMeta, BUILTIN_TARGETS};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
@@ -190,6 +191,16 @@ fn copy_text(text: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn check_update(app: App<'_>) -> Result<Option<String>, String> {
+    app.check_update().await
+}
+
+#[tauri::command]
+fn open_release_page() {
+    let _ = Command::new("open").arg(RELEASE_PAGE).spawn();
+}
+
+#[tauri::command]
 fn open_access_settings() {
     open_full_disk_access_settings();
 }
@@ -275,6 +286,8 @@ fn main() {
             lens_delete,
             reveal,
             copy_text,
+            check_update,
+            open_release_page,
             open_access_settings,
             open_item_settings,
             pick_folder,

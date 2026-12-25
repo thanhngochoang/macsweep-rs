@@ -32,6 +32,7 @@ use crate::fs_changes::{checkpoint, Checkpoint, Watcher};
 use crate::lens_cache;
 use crate::scanner::{get_disk_stats, run_full_scan, CleanAction, DiskStats, ScanItem, ScanReport};
 use crate::scheduler::{install_launch_agent, is_launch_agent_installed, uninstall_launch_agent};
+use crate::updates::{find_update, VERSION};
 use crate::uninstaller::{
     reset_app_tcc_permissions, scan_installed_apps, InstalledApp, UninstallOptions,
 };
@@ -56,6 +57,9 @@ struct Status {
     apfs_snapshots: Vec<String>,
     launch_agent: bool,
     feedback_count: u64,
+    version: &'static str,
+    /// A newer version on GitHub.
+    update: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,6 +151,7 @@ impl Controller {
         let status = Status {
             launch_agent: is_launch_agent_installed(),
             feedback_count: feedback.total_feedback_events,
+            version: VERSION,
             ..Default::default()
         };
         let state = State { config: AppConfig::load(), history: load_history(), feedback, status, ..Default::default() };
@@ -160,6 +165,24 @@ impl Controller {
         if self.lock().config.auto_scan_on_startup {
             self.start_scan();
         }
+        if self.lock().config.check_updates_on_startup {
+            let this = self.clone();
+            self.rt.spawn(async move {
+                // Being offline is normal, so this one fails silently.
+                if let Err(e) = this.check_update().await {
+                    tracing::info!("update check: {e}");
+                }
+            });
+        }
+    }
+
+    /// Looks for a newer release and returns its version.
+    pub async fn check_update(&self) -> Result<Option<String>, String> {
+        let update = find_update().await.map_err(|e| format!("{e:#}"))?;
+        let mut st = self.lock();
+        st.status.update = update.clone();
+        self.send_status(&st);
+        Ok(update)
     }
 
     /// Asks running work to stop. Dropping the runtime waits for it, so without this quitting

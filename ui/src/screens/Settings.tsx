@@ -1,4 +1,4 @@
-import { FolderOpen, Plus, ShieldCheck, X } from "lucide-react";
+import { Download, FolderOpen, Plus, ShieldCheck, X } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { call } from "../api";
 import { Button, Header, IconButton, Segmented } from "../components";
@@ -94,7 +94,37 @@ function General({ config: c }: TabProps) {
         show={`${c.notify_threshold_gb} GB`} onChange={(notify_threshold_gb) => updateConfig({ notify_threshold_gb })} />
       {agent && <p className="note">{t("Đổi chu kỳ thì tắt rồi bật lại nhắc dọn để áp dụng.", "After changing the interval, turn reminders off and on again to apply it.")}</p>}
     </Card>
+    <Updates config={c} />
   </>;
+}
+
+function Updates({ config: c }: TabProps) {
+  const t = useT();
+  const { version, update } = useStore((s) => s.status);
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      if (!(await call<string | null>("check_update"))) toast(t("Bạn đang dùng bản mới nhất", "You have the latest version"));
+    } catch (e) {
+      toast(t(`Không kiểm tra được bản mới: ${e}`, `Could not check for updates: ${e}`), true);
+    }
+    setChecking(false);
+  };
+  return (
+    <Card title={t("Phiên bản", "Version")}>
+      <div className="setting">
+        <div><b>MacSweep AI {version}</b>
+          {update && <p>{t(`Có bản mới ${update}. Tải file dmg rồi kéo app vào Applications.`, `Version ${update} is out. Download the dmg and drag the app to Applications.`)}</p>}</div>
+        {update
+          ? <Button variant="primary" icon={Download} onClick={() => run("open_release_page")}>{t("Mở trang tải về", "Open download page")}</Button>
+          : <Button busy={checking} onClick={check}>{t("Kiểm tra bản mới", "Check for updates")}</Button>}
+      </div>
+      <Switch title={t("Kiểm tra bản mới khi mở app", "Check for updates when the app opens")}
+        text={t("Chỉ hỏi GitHub số phiên bản mới nhất, không gửi dữ liệu của bạn.", "Only asks GitHub for the latest version number. None of your data is sent.")}
+        checked={c.check_updates_on_startup} onChange={(check_updates_on_startup) => updateConfig({ check_updates_on_startup })} />
+    </Card>
+  );
 }
 
 function Targets({ config: c }: TabProps) {

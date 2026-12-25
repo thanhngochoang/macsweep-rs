@@ -12,3 +12,4 @@ pub mod lens_cache;
 pub mod scanner;
 pub mod scheduler;
 pub mod uninstaller;
+pub mod updates;

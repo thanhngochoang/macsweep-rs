@@ -1,5 +1,4 @@
-import {
-  Clock, FolderSearch, HardDrive, LayoutDashboard, ListX, PackageX, Settings, Sparkles, TriangleAlert, Wrench, X,
+import { CircleArrowUp, Clock, FolderSearch, HardDrive, LayoutDashboard, ListX, PackageX, Settings, Sparkles, TriangleAlert, Wrench, X,
   CircleCheck, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -72,7 +71,20 @@ function Sidebar() {
       <div className="grow" data-tauri-drag-region />
       <DiskMeter />
       {link("settings", Settings, t("Cài đặt", "Settings"))}
+      <Version />
     </nav>
+  );
+}
+
+function Version() {
+  const t = useT();
+  const { version, update } = useStore((s) => s.status);
+  if (!update) return <p className="version">{t("Phiên bản", "Version")} {version}</p>;
+  return (
+    <button type="button" className="version update" onClick={() => run("open_release_page")}
+      title={t("Mở trang tải về trên GitHub", "Opens the download page on GitHub")}>
+      <CircleArrowUp size={15} aria-hidden />{t(`Có bản mới ${update}`, `Version ${update} is out`)}
+    </button>
   );
 }
 
