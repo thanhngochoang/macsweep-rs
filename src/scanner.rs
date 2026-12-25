@@ -138,12 +138,6 @@ pub struct ScanItem {
 }
 
 impl ScanItem {
-    pub fn is_stale(&self, threshold_days: u32) -> bool {
-        self.days_since_used
-            .map(|d| d >= threshold_days as u64)
-            .unwrap_or(false)
-    }
-
     pub fn is_in_use(&self) -> bool {
         !self.active_processes.is_empty()
     }
@@ -1369,7 +1363,7 @@ pub fn run_full_scan(cfg: &AppConfig) -> ScanReport {
         items.push(snap_item);
     }
 
-    items.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    items.sort_by_key(|item| std::cmp::Reverse(item.size_bytes));
 
     ScanReport {
         disk,

@@ -168,7 +168,7 @@ fn find_related_files(app_name: &str, bundle_id: &str, home: &Path) -> Vec<AppRe
             return;
         }
         seen.insert(path.clone());
-        let (sip, admin) = inspect_macos_flags(&[path.clone()]);
+        let (sip, admin) = inspect_macos_flags(std::slice::from_ref(&path));
         if sip {
             return;
         }
@@ -185,13 +185,8 @@ fn find_related_files(app_name: &str, bundle_id: &str, home: &Path) -> Vec<AppRe
 
     let matches_entry = |fname: &str, strict_bid_only: bool| -> bool {
         let fl = fname.to_lowercase();
-        if !bid_low.is_empty() {
-            if fl == bid_low
-                || fl.starts_with(&format!("{bid_low}."))
-                || fl.contains(&bid_low)
-            {
-                return true;
-            }
+        if !bid_low.is_empty() && fl.contains(&bid_low) {
+            return true;
         }
         if !strict_bid_only && name_low.len() >= 4 && fl == name_low {
             return true;
@@ -227,7 +222,7 @@ fn find_related_files(app_name: &str, bundle_id: &str, home: &Path) -> Vec<AppRe
         }
     }
 
-    entries.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.size_bytes));
     entries
 }
 
@@ -242,7 +237,7 @@ pub fn scan_installed_apps() -> Vec<InstalledApp> {
             let p = ent.path();
             if p.is_dir() && p.extension().and_then(|e| e.to_str()) == Some("app") {
                 // Skip Apple system bundles if any symlinked into /Applications
-                let (sip, _) = inspect_macos_flags(&[p.clone()]);
+                let (sip, _) = inspect_macos_flags(std::slice::from_ref(&p));
                 if !sip {
                     bundles.push(p);
                 }
@@ -264,7 +259,7 @@ pub fn scan_installed_apps() -> Vec<InstalledApp> {
                 .collect();
             let related = find_related_files(&name, &bundle_id, &home);
             let is_self = bundle_id == "com.macsweep.ai";
-            let (_, requires_admin) = inspect_macos_flags(&[app_path.clone()]);
+            let (_, requires_admin) = inspect_macos_flags(std::slice::from_ref(&app_path));
 
             InstalledApp {
                 id: if bundle_id.is_empty() {
@@ -286,7 +281,7 @@ pub fn scan_installed_apps() -> Vec<InstalledApp> {
         })
         .collect();
 
-    apps.sort_by(|a, b| b.total_size_bytes().cmp(&a.total_size_bytes()));
+    apps.sort_by_key(|app| std::cmp::Reverse(app.total_size_bytes()));
     apps
 }
 

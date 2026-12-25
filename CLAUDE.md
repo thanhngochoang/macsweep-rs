@@ -14,7 +14,7 @@ npm --prefix ui test                                    # UI logic tests (vitest
 ui/node_modules/.bin/tauri build --bundles app          # release .app in target/release/bundle/macos
 cargo run -- --check-notify                             # headless read-only scan + macOS notification (what the LaunchAgent runs)
 RUST_LOG=macsweep=debug cargo run                       # override the default log filter "warn,macsweep=info"
-cargo clippy --all-targets                              # currently reports a handful of style warnings
+cargo clippy --all-targets                              # reports no warnings; keep it that way
 
 cargo test --lib -- --skip scans_at_least_one_app       # fast loop, about 1 s once built
 cargo test --lib scans_at_least_one_app                 # the slow test: measures every installed app, 20 s or more
@@ -22,6 +22,7 @@ cargo test --lib cleaner::tests                         # one module
 cargo test --lib blocks_symlink_escape_to_system_dir    # one test
 ```
 
+- Rust is pinned to 1.101.0 (released 2026-12-24) in `rust-toolchain.toml`, and `rust-version` in `Cargo.toml` rejects older compilers. Only rustup's `cargo` reads the pin. If Homebrew's `cargo` comes first in `PATH`, commands fail with "requires rustc 1.101"; run them with `PATH="$HOME/.cargo/bin:$PATH"`.
 - All tests are inline `#[cfg(test)]` modules. Several read the real machine (installed apps, disk stats, home directory).
 - The tree is not `rustfmt`-clean, so a blanket `cargo fmt` produces a large unrelated diff.
 - The GUI operates on the real home directory: it scans on startup by default, and Clean, Force Delete and Uninstall act on real files.
@@ -116,7 +117,7 @@ It always runs first as the baseline. The optional backends (local OpenAI-compat
 
 ### Version and updates
 
-The version comes from `Cargo.toml` and the GitHub address from its `repository` field. `updates.rs` asks GitHub for the latest release (at startup if `check_updates_on_startup`, or from Settings) and only links to the download page; it installs nothing. A release needs a tag like `v0.8.2`, and its numbers must be higher for the app to notice it.
+The version comes from `Cargo.toml` and the GitHub address from its `repository` field. `updates.rs` asks GitHub for the latest release (at startup if `check_updates_on_startup`, or from Settings) and only links to the download page; it installs nothing. A release needs a tag like `v0.9.0`, and its numbers must be higher for the app to notice it. Releases carry only a `.dmg` (named `MacSweep-AI-<version>-arm64.dmg`, with `LICENSE` inside), not a zip. The app is signed ad hoc and not notarized, so the release notes repeat the `xattr` step from the README.
 
 ### Persistence
 

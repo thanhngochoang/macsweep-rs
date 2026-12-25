@@ -44,7 +44,6 @@ pub struct AiAnalysis {
     pub last_used_note: String,
     pub reason: String,
     pub recommended_action: String,
-    pub latency_ms: u64,
 }
 
 /// Zero-MCP, on-machine AI junk classifier supporting:
@@ -52,7 +51,6 @@ pub struct AiAnalysis {
 /// 2. Optional Local HTTP LLM API (Ollama / LM Studio / llama-server on localhost)
 /// 3. Optional Direct Read-Only CLI (`claude -p --tools ""` / `agy -p --mode plan`, zero MCP!)
 pub async fn analyze_item(item: &ScanItem, cfg: &AppConfig) -> AiAnalysis {
-    let start = std::time::Instant::now();
 
     // Run deep macOS forensic signals + on-device INT8 ML classifier in blocking pool
     let path_clone = item.display_path.clone();
@@ -79,16 +77,14 @@ pub async fn analyze_item(item: &ScanItem, cfg: &AppConfig) -> AiAnalysis {
     }
 
     let (sys, usr) = build_specialist_prompts(item, &baseline, cfg);
-    let mut result = match ask_backend(cfg, &sys, &usr, cfg.ai.max_tokens).await {
-        None => return baseline,
+    match ask_backend(cfg, &sys, &usr, cfg.ai.max_tokens).await {
+        None => baseline,
         Some((engine, Ok(raw))) => merge_llm_classification(&item.id, &baseline, &raw, &engine),
         Some((engine, Err(e))) => AiAnalysis {
             engine_used: format!("On-Device ML ({engine} unavailable: {e:#})"),
             ..baseline
         },
-    };
-    result.latency_ms = start.elapsed().as_millis() as u64;
-    result
+    }
 }
 
 /// Sends a prompt to the backend the user chose. Returns its name and reply, or `None` for the
@@ -400,7 +396,6 @@ fn merge_llm_classification(
         last_used_note: baseline.last_used_note.clone(),
         reason,
         recommended_action: action,
-        latency_ms: 0,
     }
 }
 

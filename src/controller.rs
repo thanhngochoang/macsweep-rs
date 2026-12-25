@@ -742,7 +742,7 @@ impl Controller {
                     tracing::warn!("cannot keep the measured disk: {e}");
                 }
             }
-            tracing::info!(is_full, failed, cancelled, "folder lens measured");
+            tracing::info!(is_full, failed, cancelled, "Space Lens measured");
             if outdated && can_update {
                 return this.start_lens_scan_of(root, false);
             }

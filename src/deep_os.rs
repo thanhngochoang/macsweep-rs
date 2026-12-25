@@ -10,7 +10,7 @@ use crate::config::AppConfig;
 use serde::{Deserialize, Serialize};
 
 use crate::scanner::{
-    inspect_macos_flags, CleanAction, ItemCategory, SafetyTier, ScanItem,
+    CleanAction, ItemCategory, SafetyTier, ScanItem,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,12 +346,6 @@ fn run_admin_cmd(shell_cmd: &str) -> Result<String> {
         let err = String::from_utf8_lossy(&out.stderr);
         bail!("Cancelled or failed: {}", err.trim())
     }
-}
-
-/// Checks if a path is an admin-only OS diagnostic/temp log dir that is NOT SIP-locked.
-pub fn is_safe_os_temp_dir(path: &Path) -> bool {
-    let (sip, _) = inspect_macos_flags(&[path.to_path_buf()]);
-    !sip
 }
 
 #[cfg(test)]

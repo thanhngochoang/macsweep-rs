@@ -29,6 +29,8 @@ MacSweep deletes files. Items go to the Trash by default; check the list before 
 
 ## Build
 
+Needs Node.js and [rustup](https://rustup.rs), which installs the Rust version set in `rust-toolchain.toml`.
+
 ```bash
 npm --prefix ui install
 cargo run                                        # development

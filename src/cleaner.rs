@@ -678,8 +678,7 @@ mod tests {
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("a.bin"), vec![1u8; 64]).unwrap();
 
-        let mut cfg = AppConfig::default();
-        cfg.delete_mode = DeleteMode::PermanentDelete;
+        let cfg = AppConfig { delete_mode: DeleteMode::PermanentDelete, ..Default::default() };
         remove_single_path(&target, &cfg).unwrap();
         assert!(!target.exists());
     }

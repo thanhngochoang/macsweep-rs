@@ -81,7 +81,6 @@ export function useStore<R>(select: (s: AppState) => R): R {
 
 const translate: Record<Config["language"], T> = { Vietnamese: (vi) => vi, English: (_, en) => en };
 export const useT = (): T => translate[useStore((s) => s.config.language)];
-export const getT = (): T => translate[get().config.language];
 
 let nextToast = 0;
 export function toast(message: string, is_error = false) {

@@ -69,7 +69,7 @@ const state: Snapshot = {
   analyses: Object.fromEntries(items.map((i) => [i.id, {
     item_id: i.id, verdict: i.active_processes.length ? "KeepInUse" : i.safety === "Safe" ? "JunkSafeDelete" : "ReviewNeeded",
     confidence_pct: 91, engine_used: "On-Device INT8 ML", where_used: "", last_used_note: "",
-    reason: "Nằm trong thư mục cache, không có tiến trình nào đang mở.", recommended_action: "Có thể dọn, công cụ sẽ tải lại khi cần.", latency_ms: 0,
+    reason: "Nằm trong thư mục cache, không có tiến trình nào đang mở.", recommended_action: "Có thể dọn, công cụ sẽ tải lại khi cần.",
   }])),
   status: {
     scanning: false, apps_loading: false, lens_scanning: false, lens_updating: false, lens_measured_at: null, lens_version: 0, ai_busy: [], maintenance_busy: null,

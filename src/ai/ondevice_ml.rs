@@ -183,7 +183,6 @@ pub fn classify_on_device(
     cfg: &AppConfig,
     feedback: &MlFeedbackStore,
 ) -> AiAnalysis {
-    let start = std::time::Instant::now();
     let vi = cfg.language == Language::Vietnamese;
 
     if is_forbidden_path(&item.display_path) || cfg.is_path_excluded(&item.display_path) {
@@ -212,7 +211,6 @@ pub fn classify_on_device(
             } else {
                 "DO NOT DELETE — protected system/sensitive path.".into()
             },
-            latency_ms: start.elapsed().as_millis() as u64,
         };
     }
 
@@ -502,7 +500,6 @@ pub fn classify_on_device(
         last_used_note,
         reason,
         recommended_action,
-        latency_ms: start.elapsed().as_millis() as u64,
     }
 }
 

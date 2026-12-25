@@ -47,7 +47,6 @@ export interface Analysis {
   last_used_note: string;
   reason: string;
   recommended_action: string;
-  latency_ms: number;
 }
 
 export interface Related {
