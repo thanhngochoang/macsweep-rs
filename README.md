@@ -13,9 +13,17 @@ macOS developer disk cleaner with a Rust core and a web UI (React in a Tauri win
 
 Needs macOS 13 or later on Apple silicon.
 
-1. Download `MacSweep-AI-<version>-arm64.zip` from the latest release and unzip it.
-2. Move `MacSweep AI.app` to `/Applications`.
-3. The app is not notarized by Apple, so macOS blocks the first launch. Open it once, then allow it in System Settings → Privacy & Security → Open Anyway.
+1. Download `MacSweep-AI-<version>-arm64.dmg` from the latest release and open it.
+2. Drag `MacSweep AI.app` onto the Applications shortcut.
+3. The app is not notarized by Apple, so macOS blocks the first launch. To allow it, run this once in Terminal:
+
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/MacSweep AI.app"
+   ```
+
+   It removes the "downloaded from the internet" mark from this app only, so macOS skips its first-launch check. Run it only if you downloaded the app from this repository.
+
+   Without Terminal: open the app once, then allow it in System Settings → Privacy & Security → Open Anyway.
 
 MacSweep deletes files. Items go to the Trash by default; check the list before you confirm.
 
