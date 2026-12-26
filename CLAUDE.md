@@ -119,6 +119,12 @@ It always runs first as the baseline. The optional backends (local OpenAI-compat
 
 The version comes from `Cargo.toml` and the GitHub address from its `repository` field. `updates.rs` asks GitHub for the latest release (at startup if `check_updates_on_startup`, or from Settings) and only links to the download page; it installs nothing. A release needs a tag like `v0.9.0`, and its numbers must be higher for the app to notice it. Releases carry only a `.dmg` (named `MacSweep-AI-<version>-arm64.dmg`, with `LICENSE` inside), not a zip. The app is signed ad hoc and not notarized, so the release notes repeat the `xattr` step from the README.
 
+### CI (GitHub Actions)
+
+- `test.yml` runs on each push to `main` and on pull requests: UI tests, clippy with warnings as errors, all Rust tests that are not `#[ignore]`d. It runs on macOS, because the crate does not build elsewhere.
+- `release.yml` is only started by hand: raise `version` in `Cargo.toml`, rewrite `.github/release-notes.md` (it must say "New in <version>"), push, then `gh workflow run release.yml`. It tests, builds the `.dmg` with `scripts/build-dmg.sh`, makes the tag and publishes. `-f publish=false` only builds.
+- `rust-cache` keeps the compiled dependencies as long as `Cargo.lock`, the manifests and the Rust version stay the same; raising the version of the app does not count. Only runs on `main` save a cache. Tests and release have one each.
+
 ### Persistence
 
 `config.toml`, `history.json` and `ml_feedback.json` live in `AppConfig::config_dir()`, which on macOS is `~/Library/Application Support/macsweep-rs/`.

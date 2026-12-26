@@ -1,0 +1,85 @@
+# Started by hand: set `version` in Cargo.toml, write .github/release-notes.md, push both to `main`,
+# then `gh workflow run release.yml`. The tag v<version> is made here, on the commit that was built.
+# With `-f publish=false`, the dmg is only built and kept with the run.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Before anything takes long: whether this can be published.
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: scripts/check-release.sh
+
+  test:
+    needs: version
+    uses: ./.github/workflows/test.yml
+
+  macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci
+      - name: Install the Rust version of rust-toolchain.toml
+        run: rustup toolchain install && rustc -V
+      # See test.yml. The key has the name of the job, so this one holds the release build.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: ui/node_modules/.bin/tauri build --bundles app -- --locked
+      - run: scripts/build-dmg.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg
+          path: target/release/MacSweep-AI-*.dmg
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish
+    needs: [version, test, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "dist/MacSweep-AI-$VERSION-arm64.dmg" --target "$GITHUB_SHA" \
+            --title "MacSweep AI $VERSION" --notes-file .github/release-notes.md

@@ -1,0 +1,44 @@
+# Tests what comes into `main`. release.yml also runs this first.
+name: Test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["*.md", ".github/release-notes.md"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push replaces the tests of an older one, but never those of a release.
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui test
+      - name: Install the Rust version of rust-toolchain.toml
+        run: rustup toolchain install && rustc -V
+      # Compiled dependencies, by Cargo.lock and the version of Rust. A new version of the app keeps them.
+      # Only `main` saves, because a cache of another branch cannot be read from anywhere else.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --no-run
+      - run: cargo test --locked --no-fail-fast
